@@ -13,7 +13,7 @@ find_program(XELATEX_EXECUTABLE xelatex REQUIRED)
 find_program(PDFTOPPM_EXECUTABLE pdftoppm REQUIRED)
 
 add_library(workbench-native STATIC src/core.cpp src/pdf_viewer.cpp src/markdown_viewer.cpp
-    src/xmind_viewer.cpp src/video_viewer.cpp src/main_window.cpp)
+    src/xmind_viewer.cpp src/video_viewer.cpp src/main_window.cpp src/workspace_index.cpp)
 target_include_directories(workbench-native PUBLIC src)
 target_link_libraries(workbench-native PUBLIC Qt6::Widgets Qt6::Pdf Qt6::PdfWidgets Qt6::Svg
     Qt6::Xml Qt6::Sql Qt6::Concurrent PkgConfig::MPV PkgConfig::LIBZIP)

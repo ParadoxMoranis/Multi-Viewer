@@ -33,3 +33,11 @@ StateStore wraps every JSON value in a uniform `{value: ...}` envelope, preservi
 ## Licensing and portability
 
 Qt uses its available LGPL/GPL/commercial terms; PDFium and libmpv/FFmpeg/Pandoc/TeX retain their respective upstream licenses. This repository does not relicense dependencies or claim a self-contained distributable. The verified build target is this Linux desktop with X11/XWayland; installers and Windows/macOS ports are outside the requested local build.
+
+## Modern native UI and bounded right drawer
+
+Reference: https://moranis.blog/ and its `/_astro/variables.CA6GPlVR.css`, inspected directly. Blog uses configured hue 210, near-white blue-tinted page surfaces, white/dark slate cards, 1rem radii, blue accent and rounded typography (Zen Maru Gothic/JetBrains Mono). Translate those tokens into native Qt Fusion palette/QSS: cool blue accents, 14–16px card corners, quiet borders, generous spacing and readable system CJK font. No remote wallpaper/font dependency or browser UI.
+
+Replace permanent left tree with right-edge native child drawer. A persistent slim edge handle plus cursor proximity timer reveals it; leaving both drawer/handle hides after delay unless pinned or keyboard-focused. Animation uses native QWidget geometry, no reparenting libmpv. File → Open directory remains main entry; double-click material always creates a new tab in active lane.
+
+Index root depth = 0; scan supported documents/videos in directories through depth 5 inclusive, never enter depth 6 or follow symlink directories. Each directory may contain at most 200 directly contained supported display/play files; 201st causes that branch to be rejected with a visible limit notice (no silent partial 200-file view). Non-viewable files do not count or appear. Watch admitted directories and cancel stale scans. This bounds depth and per-directory materials, without claiming to cap the total number of allowed sibling directories.

@@ -4,6 +4,10 @@
 #include "markdown_viewer.h"
 #include "xmind_viewer.h"
 #include "video_viewer.h"
+#include "workspace_index.h"
+#include <QDir>
+#include <QCursor>
+#include <QAction>
 #include <QApplication>
 #include <QComboBox>
 #include <QFile>
@@ -31,6 +35,7 @@
 #include <QPushButton>
 #include <QStandardPaths>
 #include <QTabWidget>
+#include <QSlider>
 #include <QTemporaryDir>
 #include <QTextBrowser>
 #include <QTest>
@@ -416,6 +421,66 @@ private slots:
         restored.shutdown();
     }
 
+    void advancedVideoControlsAndContainers() {
+        QTemporaryDir temp;
+        StateStore state(temp.filePath("state.sqlite3"));
+        const QString file=fixture("sample.mp4");
+        {
+            VideoViewer player(file,&state);player.resize(960,650);player.show();player.setPaused(true);
+            QTRY_COMPARE_WITH_TIMEOUT(player.decodedWidth(),320,10000);QTRY_VERIFY_WITH_TIMEOUT(player.duration()>2.9,10000);
+            QCOMPARE(player.decodedHeight(),240);QVERIFY(!player.videoCodec().isEmpty());
+            player.setBrightness(23);QCOMPARE(player.brightness(),23.);
+            player.setMuted(true);QVERIFY(player.muted());player.setVolume(44);QCOMPARE(player.volume(),44.);
+            player.setDecodeMode(VideoViewer::DecodeMode::AutoCopy);QCOMPARE(player.decodeMode(),VideoViewer::DecodeMode::AutoCopy);
+            player.setDecodeMode(VideoViewer::DecodeMode::Software);QCOMPARE(player.decodeMode(),VideoViewer::DecodeMode::Software);
+            player.setFocus();QTest::keyClick(&player,Qt::Key_B);QCOMPARE(player.brightness(),28.);
+            QTest::keyClick(&player,Qt::Key_B,Qt::ShiftModifier);QCOMPARE(player.brightness(),23.);
+            QTest::keyClick(&player,Qt::Key_M);QVERIFY(!player.muted());
+            QTest::keyClick(&player,Qt::Key_Up);QCOMPARE(player.volume(),49.);
+            QTest::keyClick(&player,Qt::Key_Period);QCOMPARE(player.playbackSpeed(),1.25);
+            player.seekTo(1.5);QTRY_VERIFY_WITH_TIMEOUT(qAbs(player.position()-1.5)<.2,3000);
+            QTest::keyClick(&player,Qt::Key_Home);QTRY_VERIFY_WITH_TIMEOUT(player.position()<.2,3000);
+            auto *timeline=player.findChild<QSlider *>("videoTimeline");QVERIFY(timeline);
+            QTest::mouseClick(timeline,Qt::LeftButton,Qt::NoModifier,QPoint(timeline->width()*2/3,timeline->height()/2));
+            QTRY_VERIFY_WITH_TIMEOUT(player.position()>1.5,3000);
+            QSignalSpy fullscreen(&player,&VideoViewer::fullscreenRequested);player.setFocus();QTest::keyClick(&player,Qt::Key_F);QCOMPARE(fullscreen.count(),1);
+            player.setFullscreen(true);QTest::keyClick(&player,Qt::Key_Escape);QCOMPARE(fullscreen.count(),2);
+            player.setMuted(true);player.setBrightness(31);QVERIFY(player.save());QVERIFY2(player.lastError().isEmpty(),qPrintable(player.lastError()));player.shutdown();
+        }
+        {
+            VideoViewer reopened(file,&state);reopened.setPaused(true);QTRY_VERIFY_WITH_TIMEOUT(reopened.duration()>2.9,10000);
+            QCOMPARE(reopened.brightness(),31.);QVERIFY(reopened.muted());QCOMPARE(reopened.volume(),49.);QCOMPARE(reopened.playbackSpeed(),1.25);
+            reopened.resetPlaybackSettings();QCOMPARE(reopened.brightness(),0.);QVERIFY(!reopened.muted());QCOMPARE(reopened.volume(),80.);QCOMPARE(reopened.playbackSpeed(),1.);reopened.shutdown();
+        }
+        for(const QString &extension:QStringList{"mkv","flv"}){
+            const QString target=temp.filePath("lesson."+extension);QProcess ffmpeg;
+            QStringList args{"-hide_banner","-loglevel","error","-y","-i",file};
+            if(extension=="mkv")args<<"-c"<<"copy";else args<<"-c:v"<<"flv"<<"-c:a"<<"mp3";
+            args<<target;ffmpeg.start("ffmpeg",args);QVERIFY(ffmpeg.waitForFinished(20000));QCOMPARE(ffmpeg.exitCode(),0);
+            VideoViewer player(target,&state);player.setPaused(true);QTRY_COMPARE_WITH_TIMEOUT(player.decodedWidth(),320,10000);QTRY_VERIFY_WITH_TIMEOUT(player.duration()>2.8,10000);QVERIFY2(player.lastError().isEmpty(),qPrintable(player.lastError()));player.shutdown();
+        }
+    }
+
+    void boundedWorkspaceDepthAndFileCounts() {
+        QTemporaryDir temp;
+        const QString root=temp.path();
+        QVERIFY(QDir().mkpath(root+"/accepted"));QVERIFY(QDir().mkpath(root+"/overflow"));
+        for(int i=0;i<201;++i){
+            if(i<200)QVERIFY(atomicWrite(root+QString("/accepted/%1.md").arg(i),"# note"));
+            QVERIFY(atomicWrite(root+QString("/overflow/%1.mp4").arg(i),"media"));
+        }
+        for(int i=0;i<240;++i)QVERIFY(atomicWrite(root+QString("/accepted/ignored-%1.txt").arg(i),"ignored"));
+        QString deep=root;
+        for(int depth=1;depth<=6;++depth){deep+="/level"+QString::number(depth);QVERIFY(QDir().mkpath(deep));QVERIFY(atomicWrite(deep+"/depth-"+QString::number(depth)+".pdf","pdf"));}
+        const auto index=indexWorkspace(root);
+        int accepted=0,overflow=0;bool five=false,six=false;
+        for(const auto &entry:index.entries){if(entry.directory)continue;if(entry.path.contains("/accepted/"))++accepted;if(entry.path.contains("/overflow/"))++overflow;five|=entry.path.endsWith("depth-5.pdf");six|=entry.path.endsWith("depth-6.pdf");QVERIFY(!entry.path.endsWith(".txt"));}
+        QCOMPARE(accepted,200);QCOMPARE(overflow,0);QVERIFY(five);QVERIFY(!six);
+        QVERIFY(index.notices.join('\n').contains("200"));QVERIFY(index.notices.join('\n').contains("5"));
+        QVERIFY(!index.directories.contains(deep));
+        auto cancel=std::make_shared<std::atomic_bool>(true);QVERIFY(indexWorkspace(root,cancel).entries.isEmpty());
+    }
+
     void mainWindowWorkspaceSplitAndSessionRestore() {
         const QString config=QStandardPaths::writableLocation(QStandardPaths::AppConfigLocation)+"/state.sqlite3";
         {StateStore reset(config);reset.set("window",QVariantMap{});}
@@ -426,23 +491,40 @@ private slots:
             window.splitWorkspace();
             window.openDocument(fixture("sample.md"),1);
             window.show();
+            auto *shell=window.findChild<QWidget *>("workbenchShell");
+            QVERIFY(shell);
+            QCursor::setPos(shell->mapToGlobal(QPoint(shell->width()/2,shell->height()/2)));
+            QVERIFY(!window.directoryDrawerVisible());
+            QCursor::setPos(shell->mapToGlobal(QPoint(shell->width()-3,shell->height()/2)));
+            QTRY_VERIFY_WITH_TIMEOUT(window.directoryDrawerVisible(),2000);
+            QTest::qWait(200);
+            QCursor::setPos(shell->mapToGlobal(QPoint(40,40)));
+            QTRY_VERIFY_WITH_TIMEOUT(!window.directoryDrawerVisible(),2000);
+            window.setDirectoryDrawerVisible(true);
+            auto *pin=window.findChild<QPushButton *>("directoryPin");QVERIFY(pin);pin->setChecked(true);
             QCOMPARE(window.paneCount(),2);
             QCOMPARE(window.tabCount(0),1); QCOMPARE(window.tabCount(1),1);
             auto *search=window.findChild<QLineEdit *>("workspaceSearch");
             auto *tree=window.findChild<QTreeView *>("workspaceTree");
             QVERIFY(search && tree);
-            QTRY_VERIFY_WITH_TIMEOUT(tree->model()->rowCount(tree->rootIndex())>=7,10000);
+            QTRY_COMPARE_WITH_TIMEOUT(tree->model()->rowCount(tree->rootIndex()),6,10000);
             search->setText("sample.pdf");
             QTRY_COMPARE_WITH_TIMEOUT(tree->model()->rowCount(tree->rootIndex()),1,10000);
             QVERIFY(tree->model()->index(0,0,tree->rootIndex()).data().toString().contains("sample.pdf"));
+            const QModelIndex match=tree->model()->index(0,0,tree->rootIndex());
+            tree->scrollTo(match);
+            QTest::qWait(200);
+            QTest::mouseClick(tree->viewport(),Qt::LeftButton,Qt::NoModifier,tree->visualRect(match).center());
+            QTest::mouseDClick(tree->viewport(),Qt::LeftButton,Qt::NoModifier,tree->visualRect(match).center());
+            QTRY_COMPARE(window.tabCount(1),2);
             search->clear();
-            QTRY_VERIFY_WITH_TIMEOUT(tree->model()->rowCount(tree->rootIndex())>=7,10000);
+            QTRY_COMPARE_WITH_TIMEOUT(tree->model()->rowCount(tree->rootIndex()),6,10000);
             QVERIFY(window.close());
         }
         MainWindow restored;
         QCOMPARE(restored.workspace(),QFileInfo(QStringLiteral(FIXTURE_DIR)).canonicalFilePath());
         QCOMPARE(restored.paneCount(),2);
-        QCOMPARE(restored.tabCount(0),1); QCOMPARE(restored.tabCount(1),1);
+        QCOMPARE(restored.tabCount(0),1); QCOMPARE(restored.tabCount(1),2);
         QVERIFY(restored.close());
     }
 };

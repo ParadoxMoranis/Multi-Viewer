@@ -18,3 +18,10 @@
 - [x] Markdown: XeLaTeX PDF embedded CJK/math/code/image pagination and self-contained HTML/source export tests.
 - [x] XMind: vector PDF/SVG, PNG and Markdown outline signature/dimension/content validation.
 - [x] Global shortcuts, visible errors/logs, README, offscreen all-format integration, native screenshot, dependency audit, final commit.
+
+## Modernization and advanced video
+- [x] Apply blog hue-210 rounded-card native design and verify actual UI.
+- [x] Add advanced libmpv brightness/volume/mute/decoder/timeline/speed controls and scoped shortcut help.
+- [x] Add right-edge hover/pin directory drawer; File → Open directory and double-click new tabs.
+- [x] Verify root-depth-0 to depth-5 indexing and reject >200 directly viewable files per directory with visible notices.
+- [x] Extend native regressions, test multiple video containers, full-suite/smoke screenshot, update README/DEVLOG and commit.

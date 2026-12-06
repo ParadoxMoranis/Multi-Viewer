@@ -1,4 +1,5 @@
 #include "markdown_viewer.h"
+#include "workspace_index.h"
 #include <QCoreApplication>
 #include <QDebug>
 #include <QSet>
@@ -509,11 +510,12 @@ void MarkdownViewer::prewarmWorkspace(const QString &directory) {
     const QString root = QFileInfo(directory).canonicalFilePath();
     if (root.isEmpty() || !workerSlots().tryAcquire()) { active.store(false); return; }
     const auto future = QtConcurrent::run(&pool(), [root] {
-        QElapsedTimer elapsed; elapsed.start(); int scanned = 0; int rendered = 0;
-        QDirIterator files(root, QDir::Files | QDir::Dirs | QDir::NoDotAndDotDot, QDirIterator::Subdirectories);
-        while (files.hasNext() && scanned++ < 2000 && rendered < 32 && elapsed.elapsed() < 30000 && !QCoreApplication::closingDown()) {
-            const QString file = files.next(); const QFileInfo info = files.fileInfo(); const QString suffix = info.suffix().toLower();
-            if (!info.isFile() || info.isSymLink() || info.size() > MaxSource || (suffix != QStringLiteral("md") && suffix != QStringLiteral("markdown"))) continue;
+        QElapsedTimer elapsed; elapsed.start(); int rendered = 0;
+        const WorkspaceIndex index=indexWorkspace(root);
+        for (const WorkspaceEntry &entry:index.entries) {
+            if(rendered>=32 || elapsed.elapsed()>=30000 || QCoreApplication::closingDown())break;
+            const QString file=entry.path;const QFileInfo info(file);const QString suffix=info.suffix().toLower();
+            if(entry.directory || info.size()>MaxSource || (suffix!="md" && suffix!="markdown"))continue;
             ++rendered;
             try { const auto result = ::render(QString::fromUtf8(readFile(file, MaxSource)), info.absolutePath(), {}); if (!result.error.isEmpty()) qWarning().noquote() << "Markdown pre-render:" << file << result.error; }
             catch (const std::exception &error) { qWarning().noquote() << "Markdown pre-render:" << file << error.what(); }

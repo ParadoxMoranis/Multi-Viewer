@@ -1,5 +1,7 @@
 #pragma once
 #include "core.h"
+#include <atomic>
+#include <memory>
 #include <QMainWindow>
 
 class QLineEdit;
@@ -11,6 +13,9 @@ class QStandardItemModel;
 class QFutureWatcherBase;
 class QFileSystemWatcher;
 class QTimer;
+class QPropertyAnimation;
+class QPushButton;
+class QElapsedTimer;
 
 class MainWindow final : public QMainWindow {
     Q_OBJECT
@@ -24,8 +29,11 @@ public:
     int tabCount(int pane) const;
     QString workspace() const;
     StateStore *stateStore();
+    void setDirectoryDrawerVisible(bool visible);
+    bool directoryDrawerVisible() const;
 protected:
     void closeEvent(QCloseEvent *event) override;
+    void resizeEvent(QResizeEvent *event) override;
 private:
     QTabWidget *makePane();
     QTabWidget *activePane() const;
@@ -53,6 +61,19 @@ private:
     QTimer *scanTimer_;
     bool scanning_ = false;
     void scanWorkspace();
+    QWidget *shell_=nullptr;
+    QWidget *drawer_=nullptr;
+    QPushButton *drawerHandle_;
+    QPushButton *drawerPin_;
+    QLabel *directorySummary_;
+    QLabel *workspaceLabel_;
+    QPropertyAnimation *drawerAnimation_;
+    QTimer *hoverTimer_;
+    qint64 drawerLeaveTime_ = 0;
+    bool drawerVisible_ = false;
+    std::shared_ptr<std::atomic_bool> scanCancellation_;
+    void updateDrawerGeometry();
+    void trackDirectoryHover();
     void rebuildSearchResults();
     QLineEdit *filter_;
     QLabel *status_;

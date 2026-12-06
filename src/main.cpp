@@ -12,6 +12,7 @@
 #include <QTabWidget>
 #include <QTemporaryDir>
 #include <QScreen>
+#include <QPushButton>
 #include "video_viewer.h"
 #include <cstdio>
 
@@ -48,6 +49,8 @@ int main(int argc, char **argv) {
     QCommandLineOption screenshot("screenshot", "Save a native window capture during smoke", "png-path");
     parser.addOption(smoke);
     parser.addOption(screenshot);
+    QCommandLineOption videoPreview("video-preview","Show video controls and directory drawer in smoke screenshot");
+    parser.addOption(videoPreview);
     parser.process(app);
     try {
         MainWindow window;
@@ -65,8 +68,16 @@ int main(int argc, char **argv) {
             }
             window.show();
             if (QApplication::platformName() != "offscreen") { window.raise(); window.activateWindow(); }
-            QTimer::singleShot(2500,&window,[&window] {
-                for(auto *pane:window.findChildren<QTabWidget *>())if(pane->count()>0)pane->setCurrentIndex(0);
+            QTimer::singleShot(2500,&window,[&window,&parser,&videoPreview] {
+                for(auto *pane:window.findChildren<QTabWidget *>())for(int i=0;i<pane->count();++i){
+                    auto *document=qobject_cast<DocumentViewer *>(pane->widget(i));if(!document)continue;
+                    const QString extension=QFileInfo(document->path()).suffix();
+                    if((parser.isSet(videoPreview) && extension=="mp4") || (!parser.isSet(videoPreview) && extension=="pdf") || extension=="md")pane->setCurrentIndex(i);
+                }
+                if(parser.isSet(videoPreview)) {
+                    window.setDirectoryDrawerVisible(true);
+                    if(auto *pin=window.findChild<QPushButton *>("directoryPin"))pin->setChecked(true);
+                }
             });
             QTimer::singleShot(4000, &window, [&] {
                 bool valid = window.paneCount() == 2 && window.tabCount(0) == 2 && window.tabCount(1) == 2;
