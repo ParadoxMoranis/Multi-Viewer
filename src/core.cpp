@@ -13,8 +13,8 @@
 #include <stdexcept>
 
 StateStore::StateStore(const QString &file) {
-    const QString actual = file.isEmpty()
-        ? QStandardPaths::writableLocation(QStandardPaths::AppConfigLocation) + QStringLiteral("/state.sqlite3") : file;
+    const QString overrideFile=qEnvironmentVariable("WORKBENCH_STATE_FILE");
+    const QString actual = !file.isEmpty() ? file : !overrideFile.isEmpty() ? overrideFile : QStandardPaths::writableLocation(QStandardPaths::AppConfigLocation) + QStringLiteral("/state.sqlite3");
     QDir().mkpath(QFileInfo(actual).absolutePath());
     connection_ = QStringLiteral("study-") + QUuid::createUuid().toString(QUuid::Id128);
     db_ = QSqlDatabase::addDatabase(QStringLiteral("QSQLITE"), connection_);

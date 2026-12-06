@@ -23,6 +23,7 @@ with tempfile.TemporaryDirectory(prefix="workbench-ci-") as temporary:
     subprocess.run([str(exe),"--smoke",str(repo/"tests/fixtures"),"--video-preview","--screenshot",str(build/"native-smoke.png")],env=env,check=True,timeout=150)
     if args.gui:
         env.pop("QT_QPA_PLATFORM",None)
+        env.update(XDG_CONFIG_HOME=str(base/"gui-config"),XDG_CACHE_HOME=str(base/"gui-cache"),XDG_DATA_HOME=str(base/"gui-data"))
         env["WORKBENCH_VERIFY_NATIVE_VIDEO"]="1"
         subprocess.run([str(exe),"--smoke",str(repo/"tests/fixtures"),"--video-preview","--screenshot",str(build/"native-platform-smoke.png")],env=env,check=True,timeout=150)
 print("Complete native tests, offscreen smoke and requested platform GUI passed.")

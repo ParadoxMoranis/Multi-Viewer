@@ -78,6 +78,7 @@ jobs:
           persist-credentials: false
       - name: Install native UCRT64 toolchain
         uses: msys2/setup-msys2@3c51bf698df1e37b2261f53cb67797b97761185c # v2
+        id: msys2
         with:
           msystem: UCRT64
           update: true
@@ -105,7 +106,7 @@ jobs:
             mingw-w64-ucrt-x86_64-texlive-fonts-recommended
       - name: Install native Pandoc and CJK fonts
         shell: pwsh
-        run: ./scripts/ci/install-windows-dependencies.ps1 -SkipMsysPackages
+        run: ./scripts/ci/install-windows-dependencies.ps1 -SkipMsysPackages -MsysRoot '${{ steps.msys2.outputs.msys2-location }}'
       - name: Build and run complete Windows acceptance
         shell: msys2 {0}
         run: |

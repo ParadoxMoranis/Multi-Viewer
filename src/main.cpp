@@ -62,6 +62,8 @@ int main(int argc, char **argv) {
     QCommandLineOption videoPreview("video-preview","Show video controls and directory drawer in smoke screenshot");
     parser.addOption(videoPreview);
     parser.process(app);
+    QTemporaryDir smokeState;
+    if(parser.isSet(smoke))qputenv("WORKBENCH_STATE_FILE",QFile::encodeName(smokeState.filePath("state.sqlite3")));
     try {
         MainWindow window;
         if (parser.isSet(smoke)) {
