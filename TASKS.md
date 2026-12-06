@@ -5,7 +5,7 @@
 
 ## Phase 1
 - [x] Implement SQLite state and common document lifecycle with isolated persistence tests.
-- [ ] Implement folder search, dual tab panes, theme, session restoration and shell smoke.
+- [x] Implement folder search, dual tab panes, theme, session restoration and shell smoke.
 - [x] Generate actual Chinese/math/image Markdown, direct and wrapped JSON XMind, legacy XML XMind, three-page searchable PDF and three-second audio/video fixtures.
 
 ## Phase 2 — sequential module acceptance

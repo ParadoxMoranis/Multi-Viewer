@@ -1,0 +1,91 @@
+#include "main_window.h"
+#include <QApplication>
+#include <QCommandLineParser>
+#include <QDateTime>
+#include <QDir>
+#include <QFile>
+#include <QMessageBox>
+#include <QMutex>
+#include <QStandardPaths>
+#include <QTimer>
+#include "core.h"
+#include <QTabWidget>
+#include <QTemporaryDir>
+#include <QScreen>
+#include <cstdio>
+
+namespace {
+QString logPath;
+QMutex logMutex;
+void writeLog(QtMsgType type, const QMessageLogContext &, const QString &message) {
+    const QMutexLocker lock(&logMutex);
+    const QByteArray line = (QDateTime::currentDateTime().toString(Qt::ISODateWithMs) + " [" + QString::number(type) + "] " + message + '\n').toUtf8();
+    std::fwrite(line.constData(), 1, line.size(), stderr);
+    QFile log(logPath);
+    if (log.open(QIODevice::Append)) log.write(line);
+    if (type == QtFatalMsg) std::abort();
+}
+}
+
+int main(int argc, char **argv) {
+#if defined(Q_OS_LINUX)
+    // mpv's wid embedding is an X11 native-window contract; use XWayland when present.
+    if (qEnvironmentVariableIsEmpty("QT_QPA_PLATFORM") && !qEnvironmentVariableIsEmpty("DISPLAY")) qputenv("QT_QPA_PLATFORM", "xcb");
+#endif
+    QApplication app(argc, argv);
+    QApplication::setApplicationName("NativeStudyWorkbench");
+    QApplication::setOrganizationName("Local Study Tools");
+    const QString logDirectory = QStandardPaths::writableLocation(QStandardPaths::AppLocalDataLocation);
+    QDir().mkpath(logDirectory);
+    logPath = logDirectory + "/workbench.log";
+    qInstallMessageHandler(writeLog);
+    QCommandLineParser parser;
+    parser.setApplicationDescription("Pure-native, local-first study workspace");
+    parser.addHelpOption();
+    parser.addPositionalArgument("path", "Existing folder or document");
+    QCommandLineOption smoke("smoke", "Open all sample formats, split panes, export and exit normally", "fixture-directory");
+    QCommandLineOption screenshot("screenshot", "Save a native window capture during smoke", "png-path");
+    parser.addOption(smoke);
+    parser.addOption(screenshot);
+    parser.process(app);
+    try {
+        MainWindow window;
+        if (parser.isSet(smoke)) {
+            const QString fixtures = QFileInfo(parser.value(smoke)).absoluteFilePath();
+            window.openWorkspace(fixtures);
+            window.openDocument(fixtures + "/sample.pdf", 0);
+            window.openDocument(fixtures + "/sample.mp4", 0);
+            window.splitWorkspace();
+            window.openDocument(fixtures + "/sample.md", 1);
+            window.openDocument(fixtures + "/sample.xmind", 1);
+            window.show();
+            QTimer::singleShot(4000, &window, [&] {
+                bool valid = window.paneCount() == 2 && window.tabCount(0) == 2 && window.tabCount(1) == 2;
+                if (parser.isSet(screenshot)) valid = window.grab().save(parser.value(screenshot)) && valid;
+                QTemporaryDir exports;
+                for (auto *pane : window.findChildren<QTabWidget *>()) for (int i = 0; i < pane->count(); ++i) {
+                    auto *viewer = qobject_cast<DocumentViewer *>(pane->widget(i));
+                    if (!viewer) continue;
+                    const QString suffix = QFileInfo(viewer->path()).suffix();
+                    if (suffix == "md") valid = viewer->exportTo(exports.filePath("notes.pdf")) && viewer->exportTo(exports.filePath("notes.html")) && valid;
+                    if (suffix == "xmind") for (const QString &format : {"pdf", "svg", "png", "md"}) valid = viewer->exportTo(exports.filePath("map." + format)) && valid;
+                }
+                if (!valid) { app.exit(2); return; }
+                window.close();
+            });
+        } else {
+            const QStringList arguments = parser.positionalArguments();
+            if (!arguments.isEmpty()) {
+                const QFileInfo target(arguments.front());
+                if (target.isDir()) window.openWorkspace(target.absoluteFilePath());
+                else window.openDocument(target.absoluteFilePath());
+            }
+            window.show();
+        }
+        return app.exec();
+    } catch (const std::exception &error) {
+        qCritical("%s", error.what());
+        if (QApplication::platformName() != "offscreen") QMessageBox::critical(nullptr, app.applicationName(), QString::fromUtf8(error.what()));
+        return 1;
+    }
+}

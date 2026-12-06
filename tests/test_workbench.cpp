@@ -1,0 +1,335 @@
+#include "main_window.h"
+#include "core.h"
+#include "pdf_viewer.h"
+#include "markdown_viewer.h"
+#include "xmind_viewer.h"
+#include "video_viewer.h"
+#include <QApplication>
+#include <QComboBox>
+#include <QFile>
+#include <QImage>
+#include <QLineEdit>
+#include <QPdfDocument>
+#include <QPdfBookmarkModel>
+#include <QPdfSelection>
+#include <QJsonArray>
+#include <QJsonDocument>
+#include <QJsonObject>
+#include <QGraphicsView>
+#include <QGraphicsTextItem>
+#include <QTreeWidget>
+#include <QTreeView>
+#include <QSortFilterProxyModel>
+#include <QLabel>
+#include <QSignalSpy>
+#include <QPlainTextEdit>
+#include <QProcess>
+#include <QPushButton>
+#include <QStandardPaths>
+#include <QTabWidget>
+#include <QTemporaryDir>
+#include <QTextBrowser>
+#include <QTest>
+#include <QXmlStreamReader>
+#include <zip.h>
+
+namespace {
+QString fixture(const char *name) { return QStringLiteral(FIXTURE_DIR) + '/' + QString::fromUtf8(name); }
+QByteArray bytes(const QString &path) { QFile file(path); return file.open(QIODevice::ReadOnly) ? file.readAll() : QByteArray{}; }
+QByteArray zipEntry(const QString &path, const char *name) {
+    int error = 0;
+    zip_t *archive = zip_open(QFile::encodeName(path).constData(), ZIP_RDONLY, &error);
+    if (!archive) return {};
+    zip_stat_t stat;
+    zip_stat_init(&stat);
+    QByteArray result;
+    if (zip_stat(archive, name, 0, &stat) == 0) {
+        if (auto *file = zip_fopen(archive, name, 0)) {
+            result.resize(static_cast<qsizetype>(stat.size));
+            if (zip_fread(file, result.data(), stat.size) != static_cast<zip_int64_t>(stat.size)) result.clear();
+            zip_fclose(file);
+        }
+    }
+    zip_close(archive);
+    return result;
+}
+}
+
+class WorkbenchTest final : public QObject {
+    Q_OBJECT
+    QTemporaryDir environment_;
+private slots:
+    void initTestCase() {
+        QVERIFY(environment_.isValid());
+        qputenv("XDG_CONFIG_HOME", QFile::encodeName(environment_.filePath("config")));
+        qputenv("XDG_CACHE_HOME", QFile::encodeName(environment_.filePath("cache")));
+        QApplication::setApplicationName("WorkbenchNativeTests");
+    }
+
+    void stateStoreRoundTrip() {
+        QTemporaryDir temp;
+        const QString file = temp.filePath("state.sqlite3");
+        const QVariantMap colliding{{"v", "user value"}};
+        {
+            StateStore state(file);
+            state.set("workspace", QStringLiteral("课程复习"));
+            state.set("page", 4);
+            state.set("user-map", colliding);
+            state.set("paths", QStringList{"left.pdf", "right.md"});
+            state.set("media", QVariantMap{{"position", 1.25}, {"volume", 71}});
+        }
+        StateStore reopened(file);
+        QCOMPARE(reopened.get("workspace").toString(), QStringLiteral("课程复习"));
+        QCOMPARE(reopened.get("page").toInt(), 4);
+        QCOMPARE(reopened.get("user-map").toMap(), colliding);
+        QCOMPARE(reopened.get("paths").toStringList(), (QStringList{"left.pdf", "right.md"}));
+        QCOMPARE(reopened.get("media").toMap().value("position").toDouble(), 1.25);
+        QCOMPARE(reopened.get("absent", "fallback").toString(), QStringLiteral("fallback"));
+    }
+
+    void atomicWriteReplaces() {
+        QTemporaryDir temp;
+        const QString path = temp.filePath("note.md");
+        QVERIFY(atomicWrite(path, "original"));
+        QVERIFY(atomicWrite(path, "中文更新"));
+        QCOMPARE(bytes(path), QByteArray("中文更新"));
+        QString error;
+        QVERIFY(!atomicWrite(temp.path(), "bad", &error));
+        QVERIFY(!error.isEmpty());
+    }
+
+    void generatedFixturesAreReal() {
+        QPdfDocument pdf;
+        QCOMPARE(pdf.load(fixture("sample.pdf")), QPdfDocument::Error::None);
+        QCOMPARE(pdf.pageCount(), 3);
+        QVERIFY(pdf.getAllText(2).text().contains("Local native PDF"));
+        QPdfBookmarkModel toc;
+        toc.setDocument(&pdf);
+        QVERIFY(toc.rowCount() >= 3);
+        QCOMPARE(QImage(fixture("study-image.png")).size(), QSize(640, 400));
+        QVERIFY(zipEntry(fixture("sample.xmind"), "content.json").contains("rootTopic"));
+        QVERIFY(zipEntry(fixture("legacy.xmind"), "content.xml").contains("keep-relation"));
+        QProcess probe;
+        probe.start("ffprobe", {"-v", "error", "-show_entries", "format=duration:stream=codec_type", "-of", "json", fixture("sample.mp4")});
+        QVERIFY(probe.waitForFinished(10000));
+        const QByteArray streams = probe.readAllStandardOutput();
+        QVERIFY(streams.contains("video")); QVERIFY(streams.contains("audio")); QVERIFY(streams.contains("3.000000"));
+    }
+
+    void pdfLoadsAndPersistsPage() {
+        QTemporaryDir temp;
+        StateStore state(temp.filePath("state.sqlite3"));
+        {
+            PdfViewer viewer(fixture("sample.pdf"), &state);
+            viewer.resize(900, 700); viewer.show();
+            QCOMPARE(viewer.pageCount(), 3);
+            viewer.goToPage(2);
+            QCOMPARE(viewer.page(), 2);
+            QTRY_VERIFY_WITH_TIMEOUT(viewer.cachedPageCount()>0,5000);
+            QVERIFY(viewer.cachedBytes()>1000);
+            auto *mode=viewer.findChild<QComboBox *>("pdf.mode");
+            auto *zoom=viewer.findChild<QComboBox *>("pdf.zoom");
+            auto *toc=viewer.findChild<QComboBox *>("pdf.bookmarks");
+            auto *query=viewer.findChild<QLineEdit *>("pdf.search");
+            QVERIFY(mode && zoom && toc && query);
+            QVERIFY(toc->count()>=4);
+            toc->setCurrentIndex(1);
+            QCOMPARE(viewer.page(),0);
+            mode->setCurrentIndex(1);
+            zoom->setCurrentIndex(4);
+            viewer.goToPage(2);
+            QTRY_VERIFY_WITH_TIMEOUT(viewer.cachedPageCount()>0,5000);
+            QVERIFY(viewer.cachedBytes()<=48*1024*1024);
+            QVERIFY(viewer.cachedPageCount()<=3);
+            query->setText("Local native PDF");
+            QTest::keyClick(query,Qt::Key_Return);
+            QTRY_COMPARE_WITH_TIMEOUT(viewer.page(),2,5000);
+            auto *result=viewer.findChild<QLabel *>("pdf.searchResults");
+            QVERIFY(result);
+            QTRY_VERIFY_WITH_TIMEOUT(result->text().contains("matches"),5000);
+            QVERIFY(!viewer.grab().isNull());
+            viewer.shutdown();
+        }
+        PdfViewer restored(fixture("sample.pdf"), &state);
+        QCOMPARE(restored.page(), 2);
+        restored.goToPage(100);
+        QCOMPARE(restored.page(), 2);
+        restored.goToPage(-1);
+        QCOMPARE(restored.page(), 0);
+        restored.shutdown();
+    }
+
+    void markdownNativeEditorAndExport() {
+        QTemporaryDir temp;
+        StateStore state(temp.filePath("state.sqlite3"));
+        const QString local = temp.filePath("study.md");
+        QVERIFY(QFile::copy(fixture("sample.md"), local));
+        QVERIFY(QFile::copy(fixture("study-image.png"), temp.filePath("study-image.png")));
+        MarkdownViewer viewer(local, &state);
+        QSignalSpy ready(&viewer,&MarkdownViewer::previewReady);
+        QTRY_VERIFY_WITH_TIMEOUT(ready.count()>0,30000);
+        auto *preview=viewer.findChild<QTextBrowser *>("markdownPreview");
+        QVERIFY(preview);
+        QVERIFY(preview->toPlainText().contains(QStringLiteral("考研")));
+        QVERIFY(preview->toHtml().contains("<table"));
+        const int before=viewer.cacheHits();
+        QString error;
+        connect(&viewer, &DocumentViewer::statusMessage, this, [&error](const QString &value) { error = value; });
+        auto *editor = viewer.findChild<QPlainTextEdit *>();
+        QVERIFY(editor);
+        QVERIFY(editor->toPlainText().contains(QStringLiteral("考研")));
+        editor->appendPlainText("\n## 新标题\n\n实际修改，20% 和 a_b & c。\n");
+        QVERIFY(viewer.isDirty());
+        QVERIFY(viewer.save());
+        QVERIFY(bytes(local).contains("实际修改"));
+        ready.clear();
+        editor->undo();
+        QTRY_VERIFY_WITH_TIMEOUT(viewer.cacheHits()>before,30000);
+        editor->redo();
+        QTRY_VERIFY_WITH_TIMEOUT(ready.count()>0,30000);
+        QVERIFY(viewer.save());
+        QVERIFY2(viewer.exportTo(temp.filePath("render.html")), qPrintable(error));
+        const QByteArray html = bytes(temp.filePath("render.html"));
+        QVERIFY(html.contains("<table"));
+        QVERIFY(html.contains("data:image/"));
+        QVERIFY(!html.contains("file:///tmp/"));
+        QVERIFY2(viewer.exportTo(temp.filePath("render.pdf")), qPrintable(error));
+        QVERIFY(bytes(temp.filePath("render.pdf")).startsWith("%PDF-"));
+        QPdfDocument pdf;
+        QCOMPARE(pdf.load(temp.filePath("render.pdf")), QPdfDocument::Error::None);
+        QVERIFY(pdf.pageCount() >= 1);
+        QString text;
+        for (int page=0; page<pdf.pageCount(); ++page) text += pdf.getAllText(page).text();
+        QVERIFY(text.contains(QStringLiteral("考研")));
+        QVERIFY(text.contains(QStringLiteral("新标题")));
+        QProcess fonts;
+        fonts.start("pdffonts", {temp.filePath("render.pdf")});
+        QVERIFY(fonts.waitForFinished(10000));
+        const QByteArray embedded=fonts.readAllStandardOutput();
+        QVERIFY(embedded.contains("NotoSerifCJK") || embedded.contains("NotoSansCJK"));
+        QVERIFY(embedded.contains("yes"));
+        QProcess images;
+        images.start("pdfimages", {"-list", temp.filePath("render.pdf")});
+        QVERIFY(images.waitForFinished(10000));
+        QVERIFY(images.readAllStandardOutput().contains("640"));
+        QVERIFY2(viewer.exportTo(temp.filePath("source.md")), qPrintable(error));
+        QCOMPARE(bytes(temp.filePath("source.md")), bytes(local));
+        viewer.shutdown();
+    }
+
+    void xmindRoundTripAndExports() {
+        QTemporaryDir temp;
+        const QString path = temp.filePath("map.xmind");
+        QVERIFY(QFile::copy(fixture("sample.xmind"), path));
+        const QByteArray original = bytes(path);
+        const QByteArray metadata = zipEntry(path, "metadata.json");
+        StateStore state(temp.filePath("state.sqlite3"));
+        XMindViewer viewer(path, &state);
+        QCOMPARE(viewer.document()->sheetCount(), 2);
+        const auto child = viewer.document()->addChild(viewer.document()->root(), "新节点");
+        QVERIFY(child);
+        QVERIFY(viewer.save());
+        QCOMPARE(bytes(path + ".bak"), original);
+        QCOMPARE(zipEntry(path, "metadata.json"), metadata);
+        QCOMPARE(zipEntry(path, "resources/keep.txt"), QByteArray("preserved attachment\n"));
+        XMindDocument reopened(path);
+        QVERIFY(reopened.outline().contains("新节点"));
+        const QByteArray previous = bytes(path);
+        viewer.document()->root()->title = "修改后的根主题";
+        viewer.document()->markDirty();
+        QVERIFY(viewer.save());
+        QCOMPARE(bytes(path + ".bak"), previous);
+        for (const QString &suffix : {".svg", ".png", ".pdf", ".md"}) {
+            const QString output = temp.filePath("map" + suffix);
+            QVERIFY(viewer.exportTo(output));
+            const QByteArray exported = bytes(output);
+            if (suffix == ".pdf") { QVERIFY(exported.startsWith("%PDF-")); QPdfDocument pdf; QCOMPARE(pdf.load(output), QPdfDocument::Error::None); QCOMPARE(pdf.pageCount(), 1); }
+            if (suffix == ".png") { QVERIFY(exported.startsWith("\x89PNG")); const QImage image(output); QVERIFY(!image.isNull()); QVERIFY(image.width()>200 && image.height()>100); }
+            if (suffix == ".svg") { QXmlStreamReader xml(exported); bool svg=false; while(!xml.atEnd()){xml.readNext(); if(xml.isStartElement() && xml.name()=="svg")svg=true;} QVERIFY(!xml.hasError()); QVERIFY(svg); }
+            if (suffix == ".md") QVERIFY(exported.contains("新节点"));
+        }
+        viewer.shutdown();
+    }
+
+    void xmindLegacyAndConcurrentSave() {
+        QTemporaryDir temp;
+        const QString path=temp.filePath("legacy.xmind");
+        QVERIFY(QFile::copy(fixture("legacy.xmind"),path));
+        XMindDocument doc(path);
+        doc.root()->title="修改旧版主题"; doc.markDirty();
+        QVERIFY(doc.save());
+        const QByteArray content=zipEntry(path,"content.xml");
+        QVERIFY(content.contains("keep-relation")); QVERIFY(content.contains("keep-style")); QVERIFY(content.contains("保留笔记"));
+        QVERIFY(XMindDocument(path).outline().contains("修改旧版主题"));
+        const QByteArray changed=bytes(path)+"external mutation";
+        QVERIFY(atomicWrite(path,changed));
+        QString error;
+        QVERIFY(!doc.save(&error)); QVERIFY(!error.isEmpty()); QCOMPARE(bytes(path),changed);
+    }
+
+    void videoLibmpvDecodesAndPersists() {
+        QTemporaryDir temp;
+        StateStore state(temp.filePath("state.sqlite3"));
+        const QString key="video:"+QFileInfo(fixture("sample.mp4")).absoluteFilePath();
+        state.set(key,QVariantMap{{"position",.5},{"volume",37.},{"speed",1.25}});
+        {
+            VideoViewer viewer(fixture("sample.mp4"),&state);
+            viewer.setPaused(true);
+            QTRY_VERIFY_WITH_TIMEOUT(viewer.duration()>2.9,10000);
+            QTRY_COMPARE_WITH_TIMEOUT(viewer.decodedWidth(),320,10000);
+            QTRY_VERIFY_WITH_TIMEOUT(viewer.position()>=.4,5000);
+            QVERIFY(viewer.pitchCorrection());
+            QCOMPARE(viewer.volume(),37.);
+            viewer.setPlaybackSpeed(1.5);
+            viewer.setVolume(62.);
+            viewer.setPaused(false);
+            QTRY_VERIFY_WITH_TIMEOUT(viewer.position()>.65,5000);
+            viewer.setPaused(true);
+            QVERIFY(viewer.save());
+            QVERIFY2(viewer.lastError().isEmpty(),qPrintable(viewer.lastError()));
+            viewer.shutdown();
+        }
+        const QVariantMap saved=state.get(key).toMap();
+        QVERIFY(saved.value("position").toDouble()>.6);
+        QCOMPARE(saved.value("volume").toDouble(),62.);
+        QCOMPARE(saved.value("speed").toDouble(),1.5);
+        VideoViewer restored(fixture("sample.mp4"),&state);
+        restored.setPaused(true);
+        QTRY_VERIFY_WITH_TIMEOUT(restored.duration()>2.9,10000);
+        QTRY_VERIFY_WITH_TIMEOUT(restored.position()>.6,5000);
+        QCOMPARE(restored.playbackSpeed(),1.5);
+        QCOMPARE(restored.volume(),62.);
+        restored.shutdown();
+    }
+
+    void mainWindowWorkspaceSplitAndSessionRestore() {
+        const QString config=QStandardPaths::writableLocation(QStandardPaths::AppConfigLocation)+"/state.sqlite3";
+        {StateStore reset(config);reset.set("window",QVariantMap{});}
+        {
+            MainWindow window;
+            window.openWorkspace(QStringLiteral(FIXTURE_DIR));
+            window.openDocument(fixture("sample.pdf"),0);
+            window.splitWorkspace();
+            window.openDocument(fixture("sample.md"),1);
+            window.show();
+            QCOMPARE(window.paneCount(),2);
+            QCOMPARE(window.tabCount(0),1); QCOMPARE(window.tabCount(1),1);
+            auto *search=window.findChild<QLineEdit *>("workspaceSearch");
+            auto *tree=window.findChild<QTreeView *>("workspaceTree");
+            QVERIFY(search && tree);
+            search->setText("sample.pdf");
+            QTRY_COMPARE_WITH_TIMEOUT(tree->model()->rowCount(tree->rootIndex()),1,10000);
+            QVERIFY(tree->model()->index(0,0,tree->rootIndex()).data().toString().contains("sample.pdf"));
+            search->clear();
+            QVERIFY(window.close());
+        }
+        MainWindow restored;
+        QCOMPARE(restored.workspace(),QFileInfo(QStringLiteral(FIXTURE_DIR)).canonicalFilePath());
+        QCOMPARE(restored.paneCount(),2);
+        QCOMPARE(restored.tabCount(0),1); QCOMPARE(restored.tabCount(1),1);
+        QVERIFY(restored.close());
+    }
+};
+
+QTEST_MAIN(WorkbenchTest)
+#include "test_workbench.moc"

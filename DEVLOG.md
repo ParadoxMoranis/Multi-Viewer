@@ -23,3 +23,8 @@
 ## Native core acceptance
 
 - `QT_QPA_PLATFORM=offscreen ./build/workbench-tests stateStoreRoundTrip atomicWriteReplaces generatedFixturesAreReal` passed: **5 passed, 0 failed**. Proves persisted Chinese scalar, page integer, collision-prone map key, file arrays and media map across database reopen; atomic file replacement/error reporting; actual PDF text+TOC, PNG dimensions, direct/legacy ZIP entries, real video+audio duration. `StateStore` now uses a collision-free universal JSON envelope. Build targets share one native static library.
+
+## Native workspace acceptance
+
+- `QT_QPA_PLATFORM=offscreen ./build/workbench-tests xmindRoundTripAndExports xmindLegacyAndConcurrentSave mainWindowWorkspaceSplitAndSessionRestore`: **5 passed, 0 failed**. Workspace test opens PDF left/Markdown right, shows actual window, filters real native search results, closes normally, reopens both pane file/selection states from SQLite without manual state injection. Search uses asynchronous recursive filename indexing without symlink recursion. Viewers are explicitly deleted before their StateStore. Earlier search test accidentally found the PDF outline QTreeView; stable `workspaceTree`/`workspaceSearch` names fix the test surface, not the behavior.
+- Integration compiler errors fixed against installed APIs: explicit QJsonValue instead of QJsonValueRef; qualify free `::render` to avoid QWidget::render overload; construct QDomDocument::ParseOptions flags explicitly; use QDomElement nextSiblingElement; initialize libzip error integer. XMind test found QTemporaryFile reopened the old inode after libzip replaced its pathname; reread output through a fresh QFile pathname, preserving replacement bytes.
