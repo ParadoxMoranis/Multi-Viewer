@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Name=Study Workbench
+Name[zh_CN]=研习
+Comment=Native local PDF, video, Markdown and XMind study workspace
+Exec=study-workbench %f
+Icon=native-study-workbench
+Terminal=false
+Categories=Education;
+MimeType=application/pdf;text/markdown;video/mp4;video/x-matroska;video/x-flv;
+StartupNotify=true

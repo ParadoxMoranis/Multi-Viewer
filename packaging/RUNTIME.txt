@@ -1,0 +1,29 @@
+Native Study Workbench — Linux x86_64 release bundle
+
+This archive is a dynamically linked native executable, desktop entry and icon.
+It is NOT an AppImage and does not bundle Qt, codecs, TeX or fonts. The supported
+binary environment is current Arch Linux x86_64 matching build-packages.txt.
+Other Linux distributions should build from source against their own libraries.
+
+Runtime packages (Arch Linux):
+  qt6-base qt6-svg qt6-webengine mpv libzip pandoc-cli poppler ffmpeg
+  noto-fonts noto-fonts-cjk texlive-basic texlive-latex texlive-latexrecommended
+  texlive-latexextra texlive-fontsrecommended texlive-langchinese
+  texlive-langcjk texlive-xetex
+
+Arch packages Qt PDF/PDFium with qt6-webengine. Study Workbench uses standalone
+Qt PDF; it does not link/load Qt WebEngineCore, WebView, CEF or a browser process.
+CI rejects browser libraries and runs the actual four-format native smoke test.
+
+Run: ./bin/study-workbench /path/to/notes
+Install without sudo: ./install-user.sh
+Custom prefix: ./install-user.sh /absolute/user/prefix
+
+Video embedding requires X11/XWayland (QT_QPA_PLATFORM=xcb). Hardware decoding
+is requested through libmpv and may transparently fall back to software.
+Qt offscreen verifies decoding/control/exports, not compositor video pixels.
+
+The bundle's linked-libraries.txt and build-packages.txt record its build runtime.
+SHA-256 is provided beside the archive. Verify with sha256sum -c FILE.sha256.
+Dependency licenses remain their upstream licenses. See the source repository
+README and RFC for verification and implementation details.

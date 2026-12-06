@@ -25,3 +25,8 @@
 - [x] Add right-edge hover/pin directory drawer; File → Open directory and double-click new tabs.
 - [x] Verify root-depth-0 to depth-5 indexing and reject >200 directly viewable files per directory with visible notices.
 - [x] Extend native regressions, test multiple video containers, full-suite/smoke screenshot, update README/DEVLOG and commit.
+
+## CI/CD and release
+- [x] Add native Arch Linux CI build/test/smoke/no-browser auditing with read-only build permissions.
+- [x] Add deterministic release archive/checksum, desktop metadata/icon and user-local installer; validate extracted executable.
+- [ ] Push workflow/source and publish v0.1.0 GitHub Release; record actual hosted workflow/release results.

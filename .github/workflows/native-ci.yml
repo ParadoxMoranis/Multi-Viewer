@@ -1,0 +1,95 @@
+name: Native CI and Release
+
+on:
+  push:
+    branches: [master, main]
+    tags: ['v[0-9]+.[0-9]+.[0-9]+']
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: native-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ !startsWith(github.ref, 'refs/tags/') }}
+
+jobs:
+  native-linux:
+    runs-on: ubuntu-latest
+    container: archlinux:base-devel
+    timeout-minutes: 40
+    steps:
+      - name: Bootstrap checkout tools
+        run: pacman -Syu --noconfirm --needed git ca-certificates
+      - name: Checkout source
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - name: Install verified native dependencies
+        run: bash scripts/ci/install-arch-dependencies.sh
+      - name: Check version matches release tag
+        if: startsWith(github.ref, 'refs/tags/')
+        env:
+          RELEASE_TAG: ${{ github.ref_name }}
+        run: |
+          set -eu
+          version=$(awk '/^project\(/ {for(i=1;i<=NF;i++) if($i=="VERSION") {print $(i+1);exit}}' CMakeLists.txt)
+          test "$RELEASE_TAG" = "v$version"
+      - name: Native build, tests, all-format smoke and engine audit
+        run: bash scripts/ci/verify.sh build-ci
+      - name: Package native release archive
+        run: bash scripts/package-release.sh build-ci dist
+      - name: Verify extracted executable and user installation
+        run: |
+          set -eu
+          stage=$(mktemp -d)
+          archive=$(find dist -maxdepth 1 -name '*.tar.gz' -type f)
+          (cd dist && sha256sum -c ./*.sha256)
+          tar -xzf "$archive" -C "$stage"
+          bundle=$(find "$stage" -mindepth 1 -maxdepth 1 -type d)
+          QT_QPA_PLATFORM=offscreen "$bundle/bin/study-workbench" --help
+          bash "$bundle/install-user.sh" "$stage/user prefix"
+          QT_QPA_PLATFORM=offscreen "$stage/user prefix/bin/study-workbench" --help
+      - name: Upload release artifacts
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: native-study-workbench-linux-x86_64
+          path: dist/*
+          if-no-files-found: error
+          retention-days: 14
+      - name: Upload diagnostics
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: native-test-diagnostics
+          path: |
+            build-ci/Testing/Temporary/LastTest.log
+            build-ci/native-smoke.png
+          if-no-files-found: ignore
+          retention-days: 14
+
+  publish-release:
+    if: startsWith(github.ref, 'refs/tags/')
+    needs: native-linux
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    timeout-minutes: 10
+    steps:
+      - name: Download tested package
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          name: native-study-workbench-linux-x86_64
+          path: dist
+      - name: Publish GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          RELEASE_TAG: ${{ github.ref_name }}
+          RELEASE_COMMIT: ${{ github.sha }}
+        run: |
+          set -euo pipefail
+          gh release create "$RELEASE_TAG" dist/* \
+            --verify-tag --target "$RELEASE_COMMIT" \
+            --title "Study Workbench $RELEASE_TAG" --generate-notes

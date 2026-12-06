@@ -78,3 +78,24 @@ HTML 只是导出文件，应用从不使用浏览器显示。数学采用安全
 `DEVLOG.md` 记录每个验收命令、真实失败与修复。QtTest 覆盖 SQLite 重开、原子写、真实 fixtures、PDF 异步缓存/搜索/连续/记忆、Markdown 原生公式资源/依赖缓存/长文 PDF 分页/CJK嵌入/注入拒绝、XMind JSON/XML元信息/备份/并发保护/实际键鼠拖动及矢量导出、libmpv 真实解码与断点恢复、双栏与文件树重启。最终 `ctest` 与主窗口 `--smoke` 结果见日志。屏幕合成器级抓图在本环境返回黑图，因此采用原生 QWidget 绘制截图验证文档界面，不伪称其证明视频 GPU 画面。
 
 现代播放器和目录抽屉截图可用：`QT_QPA_PLATFORM=offscreen ./build/study-workbench --smoke tests/fixtures --video-preview --screenshot /tmp/modern-player.png`。离屏视频区域为真实解码后的 null 输出黑色区域；控制与状态仍是真实 libmpv 属性。
+
+## CI/CD 与 Release
+
+GitHub Actions 工作流：[Native CI and Release](https://github.com/ParadoxMoranis/Multi-Viewer/actions/workflows/native-ci.yml)。`master/main` 推送和 PR 自动运行；`vX.Y.Z` tag 在同一套测试通过后自动发布 Release。发布 job 单独获得 `contents:write`，PR/构建 job 仅只读；checkout/upload/download actions 固定到已验证 commit。
+
+CI 在 Arch Linux 容器安装与当前原生栈匹配的依赖，运行 Release 构建、完整 QtTest/CTest、四格式主窗口冒烟及无浏览器引擎审计，上传测试日志、原生截图和安装包。容器使用滚动发行版系统包，因此不宣称不同日期的编译结果逐字节相同；发布包记录准确依赖版本。
+
+```sh
+# 本机使用已安装依赖验证，不执行 sudo
+bash scripts/ci/verify.sh build
+# 生成原生 Linux x86_64 tar.gz 和 SHA-256
+bash scripts/package-release.sh build dist
+# 解压后可直接运行或安装到用户目录
+tar -xzf native-study-workbench-0.1.0-linux-x86_64.tar.gz
+cd native-study-workbench-0.1.0-linux-x86_64
+./install-user.sh                 # 默认 ~/.local，也可传绝对前缀
+```
+
+发布包为 **Arch Linux x86_64 动态链接包**，包含原生程序、图标、桌面入口、用户安装脚本、运行依赖及构建版本清单；不捆绑 Qt/TeX/编解码器，不冒充 AppImage。其他发行版建议从源码编译。校验用 `sha256sum -c *.sha256`。对相同构建与 `SOURCE_DATE_EPOCH`，打包排序/时间戳/所有者及清单已规范化，可重复生成同一压缩包。
+
+维护者发布步骤：先更新 `CMakeLists.txt` 的版本并提交，推送对应 `vX.Y.Z` tag；工作流校验 tag 和工程版本一致，测试失败不会发布。仓库当前保持私有，Release 也仅授权用户可见。
