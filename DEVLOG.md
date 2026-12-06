@@ -45,3 +45,8 @@
 ## Video acceptance
 
 - `QT_QPA_PLATFORM=offscreen ./build/workbench-tests videoLibmpvDecodesAndPersists`: **3 passed, 0 failed**, 544ms. Real libmpv opens MPEG4/AAC fixture, decodes 320-pixel video, reports >2.9s duration, resumes at stored .5s, keeps pitch-correction enabled, advances playback, changes volume to 62/speed to 1.5, closes then reopens at saved timeline/controls. Offscreen uses actual decoder with null presentation, not a fake player. Production embeds `wid` before mpv initialization under Qt xcb/XWayland and chooses hardware `auto-safe`; native GPU presentation proof is separate from this test. Left/Right ±5s, Shift+Left/Right ±10s, Space pause, volume and 0.5–3× controls wired to libmpv. Progress writes throttled to two seconds plus shutdown.
+
+## Markdown export acceptance
+
+- `markdownNativeEditorAndExport` passing checks actual `%PDF-`, searchable Chinese + edited title, `pdffonts` Noto CJK embedding, `pdfimages -list` 640-pixel local image, HTML native GFM table with self-contained image bytes (no temp-file references), exact source export. Preview/external HTML reuse same sanitized Pandoc AST.
+- `cmake --build build -j2 && QT_QPA_PLATFORM=offscreen ./build/workbench-tests markdownPaginationAndUnsafeFormula`: **3 passed, 0 failed**, 2804ms. Generates real >3-page CJK/math PDF, confirms final paragraph 169 on final page, rejects `\\input{/etc/passwd}` math with explicit unsafe error and no output file. TeX shell escape disabled; no browser/HTTP renderer.

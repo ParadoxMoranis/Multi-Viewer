@@ -15,6 +15,6 @@
 - [x] Video: native libmpv embedding, actual decoded frames, pitch-correct speed, seek, volume and resume tests.
 
 ## Phase 3
-- [ ] Markdown: XeLaTeX PDF embedded CJK/math/code/image pagination and self-contained HTML/source export tests.
+- [x] Markdown: XeLaTeX PDF embedded CJK/math/code/image pagination and self-contained HTML/source export tests.
 - [ ] XMind: vector PDF/SVG, PNG and Markdown outline signature/dimension/content validation.
 - [ ] Global shortcuts, visible errors/logs, README, offscreen all-format integration, native screenshot, dependency audit, final commit.

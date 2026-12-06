@@ -240,6 +240,30 @@ private slots:
         viewer.shutdown();
     }
 
+    void markdownPaginationAndUnsafeFormula() {
+        QTemporaryDir temp;
+        const QString source=temp.filePath("long.md");
+        QString text=QStringLiteral("# 长文档\n\n");
+        for(int i=0;i<170;++i)text+=QStringLiteral("第 %1 段：原生排版保持中文可搜索，自动分页并保留数学公式 $x^2+1$。\n\n").arg(i);
+        QVERIFY(atomicWrite(source,text.toUtf8()));
+        StateStore state(temp.filePath("state.sqlite3"));
+        MarkdownViewer viewer(source,&state);
+        QString error;
+        connect(&viewer,&DocumentViewer::statusMessage,this,[&error](const QString &message){error=message;});
+        QVERIFY2(viewer.exportTo(temp.filePath("long.pdf")),qPrintable(error));
+        QPdfDocument pdf;
+        QCOMPARE(pdf.load(temp.filePath("long.pdf")),QPdfDocument::Error::None);
+        QVERIFY(pdf.pageCount()>3);
+        QVERIFY(pdf.getAllText(pdf.pageCount()-1).text().contains(QStringLiteral("169")));
+        auto *editor=viewer.findChild<QPlainTextEdit *>("markdownSource");
+        QVERIFY(editor);
+        editor->setPlainText(QStringLiteral("# unsafe\n\n$\\input{/etc/passwd}$\n"));
+        QVERIFY(!viewer.exportTo(temp.filePath("unsafe.pdf")));
+        QVERIFY(!QFileInfo::exists(temp.filePath("unsafe.pdf")));
+        QVERIFY(error.contains("unsafe",Qt::CaseInsensitive));
+        viewer.shutdown();
+    }
+
     void xmindRoundTripAndExports() {
         QTemporaryDir temp;
         const QString path = temp.filePath("map.xmind");
