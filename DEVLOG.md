@@ -36,3 +36,8 @@
 ## Markdown editor/cache acceptance
 
 - `cmake --build build -j2 && QT_QPA_PLATFORM=offscreen ./build/workbench-tests markdownNativeEditorAndExport`: build clean; **3 passed, 0 failed**, 6460ms. Tests await actual background publication, inspect native QTextDocument tables and ≥3 decoded TeX formula image resources, edit/save/undo/redo, observe a disk-cache hit, modify image pixels and await dependency invalidation yielding different self-contained HTML. Original source fixtures remain unchanged. Native Pandoc JSON AST parses GFM; XeLaTeX+pdftoppm produce actual math; native QTextBrowser explicitly decodes data-image resources. Background workers bounded, stale generations cancelled; no GUI update from workers.
+
+## XMind editing/safety acceptance
+
+- `QT_QPA_PLATFORM=offscreen ./build/workbench-tests xmindRoundTripAndExports xmindLegacyAndConcurrentSave` passed in combined module run; JSON newly added node reopens, second `.bak` exactly equals prior archive, original metadata/resources unchanged, legacy notes/style/relationships and changed title survive, concurrent external modification refuses save without touching bytes.
+- `cmake --build build -j2 && QT_QPA_PLATFORM=offscreen ./build/workbench-tests xmindNativeEditingShortcutsAndDrag`: **3 passed, 0 failed**, 86ms. Actual native view Tab adds child, text item edit updates model/dirty, Enter commits, Space folds/unfolds real scene items, pointer press/move/release reparents a grandchild to another branch, Delete removes new node, safe save/reopen validates final hierarchy. Updated deprecated QMouseEvent constructor after this proof.

@@ -22,6 +22,7 @@
 #include <QSortFilterProxyModel>
 #include <QLabel>
 #include <QSignalSpy>
+#include <QMouseEvent>
 #include <QTextBlock>
 #include <QTextFragment>
 #include <QTextImageFormat>
@@ -287,6 +288,57 @@ private slots:
         QVERIFY(atomicWrite(path,changed));
         QString error;
         QVERIFY(!doc.save(&error)); QVERIFY(!error.isEmpty()); QCOMPARE(bytes(path),changed);
+    }
+
+    void xmindNativeEditingShortcutsAndDrag() {
+        QTemporaryDir temp;
+        const QString path=temp.filePath("interactive.xmind");
+        QVERIFY(QFile::copy(fixture("sample.xmind"),path));
+        StateStore state(temp.filePath("state.sqlite3"));
+        XMindViewer viewer(path,&state);
+        viewer.resize(1200,700); viewer.show();
+        auto *view=viewer.findChild<QGraphicsView *>();
+        QVERIFY(view);
+        auto *scene=view->scene();
+        const auto root=viewer.document()->root();
+        const auto initial=root->children.size();
+        view->setFocus();
+        QTest::keyClick(view,Qt::Key_Tab);
+        QCOMPARE(root->children.size(),initial+1);
+        const auto added=root->children.back();
+        auto *editing=dynamic_cast<QGraphicsTextItem *>(scene->focusItem());
+        QVERIFY(editing);
+        editing->setPlainText(QStringLiteral("原生编辑节点"));
+        QTest::keyClick(view,Qt::Key_Return);
+        QCoreApplication::processEvents();
+        QCOMPARE(added->title,QStringLiteral("原生编辑节点"));
+        QVERIFY(viewer.isDirty());
+        auto itemFor=[scene](XMindNode *node)->QGraphicsTextItem *{for(auto *item:scene->items())if(item->data(0).value<void*>()==node)return dynamic_cast<QGraphicsTextItem *>(item);return nullptr;};
+        scene->clearSelection(); itemFor(root.get())->setSelected(true);
+        QTest::keyClick(view,Qt::Key_Space);
+        QVERIFY(root->collapsed);
+        QVERIFY(itemFor(added.get())==nullptr);
+        QTest::keyClick(view,Qt::Key_Space);
+        QVERIFY(!root->collapsed);
+        const auto moved=root->children.front()->children.front();
+        const auto target=root->children.at(1);
+        auto *moving=itemFor(moved.get());
+        auto *destination=itemFor(target.get());
+        QVERIFY(moving && destination);
+        const QPoint start=view->mapFromScene(moving->sceneBoundingRect().center());
+        const QPoint end=view->mapFromScene(destination->sceneBoundingRect().center());
+        QTest::mousePress(view->viewport(),Qt::LeftButton,Qt::NoModifier,start);
+        QMouseEvent movement(QEvent::MouseMove,QPointF(end),QPointF(view->viewport()->mapToGlobal(end)),Qt::NoButton,Qt::LeftButton,Qt::NoModifier);
+        QApplication::sendEvent(view->viewport(),&movement);
+        QTest::mouseRelease(view->viewport(),Qt::LeftButton,Qt::NoModifier,end);
+        QTRY_VERIFY_WITH_TIMEOUT(moved->parent.lock()==target,3000);
+        scene->clearSelection(); itemFor(added.get())->setSelected(true); view->setFocus();
+        QTest::keyClick(view,Qt::Key_Delete);
+        QCOMPARE(root->children.size(),initial);
+        QVERIFY(viewer.save());
+        XMindDocument reopened(path);
+        QVERIFY(!reopened.outline().contains(QStringLiteral("原生编辑节点")));
+        viewer.shutdown();
     }
 
     void videoLibmpvDecodesAndPersists() {
