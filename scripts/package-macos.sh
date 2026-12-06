@@ -91,7 +91,7 @@ if not any(path.rstrip('/') == framework_rpath.rstrip('/') for path in rpaths):
     subprocess.run(['install_name_tool', '-add_rpath', framework_rpath, str(binary)], check=True)
 if sum(path.rstrip('/') == framework_rpath.rstrip('/') for path in rpaths) > 1:
     raise SystemExit(f'Duplicate application Frameworks LC_RPATHs remain: {rpaths}')
-
+PY
 mkdir -p "$app/Contents/Resources/doc" "$prefix/licenses"
 cp "$repo_dir/packaging/MACOS.txt" "$prefix/MACOS.txt"
 cp "$repo_dir/packaging/MACOS.txt" "$app/Contents/Resources/doc/MACOS.txt"
