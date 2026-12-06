@@ -1,6 +1,5 @@
 #!/usr/bin/env bash
 set -euo pipefail
-
 repo_dir=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)
 build_dir=${1:-"$repo_dir/build"}
 output_dir=${2:-"$repo_dir/dist"}
@@ -46,28 +45,56 @@ if [[ ! -x "$executable" ]]; then
 fi
 lipo "$executable" -verify_arch arm64
 
-# First bundle non-Qt dylibs recursively (libmpv, FFmpeg codecs, libzip and
-# their dependency closure). Do not flatten Qt frameworks into dylib files.
-# macdeployqt then deploys Qt frameworks, Cocoa/SQL/SVG plugins and qt.conf.
-# No preinstalled Homebrew directory may be needed by the packaged Mach-O code.
+# Bundle non-Qt dylibs (libmpv, FFmpeg codecs, libzip and their actual dependency closure).
 dylibbundler -b -cd -ns -x "$executable" \
     -d "$app/Contents/Frameworks/" -p '@executable_path/../Frameworks/' \
     -s "$(brew --prefix)/lib" -s "$qt_dir/lib" </dev/null
-"$qt_dir/bin/macdeployqt" "$app" -always-overwrite -no-plugins -verbose=2 \
-    "-libpath=$qt_dir/lib" "-libpath=$(brew --prefix)/lib"
-# Only SQLite is used. Unused vendor SQL plugins depend on unshipped proprietary
-# databases and must not be indiscriminately copied by macdeployqt.
-mkdir -p "$app/Contents/PlugIns/platforms" "$app/Contents/PlugIns/sqldrivers"
+if [[ ! -f "$app/Contents/Frameworks/libmpv.2.dylib" ]]; then
+    printf 'dylibbundler did not stage libmpv at the application Frameworks root.\n' >&2
+    exit 1
+fi
+rm -rf "$app/Contents/PlugIns/sqldrivers"
+mkdir -p "$app/Contents/PlugIns/sqldrivers" "$app/Contents/PlugIns/platforms"
+cp "$qt_dir/plugins/sqldrivers/libqsqlite.dylib" "$app/Contents/PlugIns/sqldrivers/"
 cp "$qt_dir/plugins/platforms/libqcocoa.dylib" "$app/Contents/PlugIns/platforms/"
 cp "$qt_dir/plugins/platforms/libqoffscreen.dylib" "$app/Contents/PlugIns/platforms/"
-cp "$qt_dir/plugins/sqldrivers/libqsqlite.dylib" "$app/Contents/PlugIns/sqldrivers/"
-for group in imageformats iconengines styles; do
-    if [[ -d "$qt_dir/plugins/$group" ]]; then cp -R "$qt_dir/plugins/$group" "$app/Contents/PlugIns/"; fi
-done
-plugin_args=()
-while IFS= read -r -d '' plugin; do plugin_args+=("-executable=$plugin"); done < <(find "$app/Contents/PlugIns" -type f -name '*.dylib' -print0)
-"$qt_dir/bin/macdeployqt" "$app" -always-overwrite -no-plugins "${plugin_args[@]}" \
-    "-libpath=$qt_dir/lib" "-libpath=$(brew --prefix)/lib"
+plugin_args=("-executable=$app/Contents/PlugIns/platforms/libqcocoa.dylib" "-executable=$app/Contents/PlugIns/platforms/libqoffscreen.dylib" "-executable=$app/Contents/PlugIns/sqldrivers/libqsqlite.dylib")
+"$qt_dir/bin/macdeployqt" "$app" -always-overwrite -no-plugins "${plugin_args[@]}" -verbose=2
+# Remove duplicate equivalent LC_RPATH entries with Apple's exact Mach-O tool.
+# macdeployqt's framework relocation can leave the bundle Frameworks path twice.
+python3 - "$app" <<'PY'
+import pathlib
+import re
+import subprocess
+import sys
+
+app = pathlib.Path(sys.argv[1])
+def rpaths(binary):
+    lines = subprocess.check_output(['otool', '-l', str(binary)], text=True).splitlines()
+    result = []
+    for index, line in enumerate(lines):
+        if line.strip() == 'cmd LC_RPATH':
+            match = re.match(r'\s*path (.+) \(offset \d+\)$', lines[index + 2])
+            if not match:
+                raise SystemExit(f'Could not parse LC_RPATH in {binary}: {lines[index:index + 3]}')
+            result.append(match.group(1))
+    return result
+
+for binary in sorted(path for path in app.rglob('*') if path.is_file() and not path.is_symlink()):
+    if 'Mach-O' not in subprocess.check_output(['file', '-b', str(binary)], text=True):
+        continue
+    seen = set()
+    for path in rpaths(binary):
+        canonical = path.rstrip('/')
+        if canonical in seen:
+            subprocess.run(['install_name_tool', '-delete_rpath', path, str(binary)], check=True)
+        else:
+            seen.add(canonical)
+    remaining = rpaths(binary)
+    normalized = [path.rstrip('/') for path in remaining]
+    if len(normalized) != len(set(normalized)):
+        raise SystemExit(f'Duplicate LC_RPATH remains in {binary}: {remaining}')
+PY
 
 mkdir -p "$app/Contents/Resources/doc" "$prefix/licenses"
 cp "$repo_dir/packaging/MACOS.txt" "$prefix/MACOS.txt"
@@ -129,7 +156,11 @@ with report.open('w') as stream:
                 continue
             dep = line.strip().split(' (compatibility version ', 1)[0]
             if dep.startswith('/') and not dep.startswith(('/System/Library/', '/usr/lib/')):
-                errors.append(f'external library {dep} in {path.relative_to(app)}')
+                resolved = pathlib.Path(dep).resolve()
+                if not resolved.is_relative_to(app):
+                    errors.append(f'external library {dep} in {path.relative_to(app)}')
+                elif not resolved.is_file():
+                    errors.append(f'missing bundled library {dep} in {path.relative_to(app)}')
 if errors:
     raise SystemExit('\n'.join(errors))
 PY

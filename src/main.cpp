@@ -61,7 +61,16 @@ int main(int argc, char **argv) {
     parser.addOption(screenshot);
     QCommandLineOption videoPreview("video-preview","Show video controls and directory drawer in smoke screenshot");
     parser.addOption(videoPreview);
-    parser.process(app);
+    if (!parser.parse(app.arguments())) {
+        const QByteArray error = parser.errorText().toUtf8();
+        std::fprintf(stderr, "%s\n", error.constData());
+        return 1;
+    }
+    if (parser.isSet(QStringLiteral("help")) || parser.isSet(QStringLiteral("help-all"))) {
+        const QByteArray help = parser.helpText().toUtf8();
+        std::fwrite(help.constData(), 1, help.size(), stdout);
+        return 0;
+    }
     QTemporaryDir smokeState;
     if(parser.isSet(smoke))qputenv("WORKBENCH_STATE_FILE",QFile::encodeName(smokeState.filePath("state.sqlite3")));
     try {
