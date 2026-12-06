@@ -1,0 +1,20 @@
+# Delivery tasks
+
+## Phase 0
+- [x] Verify native stack and dependencies; Qt Widgets/PDF/SVG/SQL + libmpv/libzip link; XeLaTeX/CJK compile verified via real three-page fixture. C++20 architecture locked in RFC.
+
+## Phase 1
+- [ ] Implement SQLite state and common document lifecycle with isolated persistence tests.
+- [ ] Implement folder search, dual tab panes, theme, session restoration and shell smoke.
+- [ ] Generate actual Chinese/math/image Markdown, direct and wrapped JSON XMind, legacy XML XMind, three-page searchable PDF and three-second audio/video fixtures.
+
+## Phase 2 — sequential module acceptance
+- [ ] PDF: asynchronous bounded rendering, zoom/fit, single/continuous, TOC, search and restored-page tests.
+- [ ] Markdown: highlighted source/line numbers/outline, full GFM/CJK/math/images, background disk-cache and invalidation tests.
+- [ ] XMind: JSON/XML preservation, native layout/edit/add/delete/fold/reparent, backup+atomic round-trip tests.
+- [ ] Video: native libmpv embedding, actual decoded frames, pitch-correct speed, seek, volume and resume tests.
+
+## Phase 3
+- [ ] Markdown: XeLaTeX PDF embedded CJK/math/code/image pagination and self-contained HTML/source export tests.
+- [ ] XMind: vector PDF/SVG, PNG and Markdown outline signature/dimension/content validation.
+- [ ] Global shortcuts, visible errors/logs, README, offscreen all-format integration, native screenshot, dependency audit, final commit.

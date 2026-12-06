@@ -1,0 +1,17 @@
+# Development log
+
+## 2026-12-06 — Environment and implementation
+
+- Native stack probe: CMake 4.5.1, GCC 16.2.1, Qt 6.12.1 Widgets, Qt PDF/PDFWidgets 6.14.0 and SVG/XML/SQL/concurrent, libmpv 2.6.0, libzip 1.11.4, ffmpeg, XeLaTeX 3.141592653, `pdftoppm`, Noto CJK fonts. `pkg-config` flags confirm Qt, libmpv and libzip link. No sudo.
+- PySide6 / PyMuPDF downloads repeatedly stalled on PyPI wheels (81 MiB / 66 MiB dependencies) after network timeouts (130s then 360s). Switched to local C++20/Qt stack; no PyPI implementation dependency remains.
+- Generated `tests/fixtures` using `python3 tests/generate_fixtures.py`: native three-page CJK TOC PDF; Markdown containing Chinese/table/code/inline and display math/real relative PNG; two-sheet JSON ZIP XMind with metadata + attachment; real RGB PNG; 3-second MP4 with MPEG4 video + AAC audio. Verified with `file`, `pdfinfo` (3 pages), `ffprobe` (video + audio, 3s) and `unzip -t`.
+- CMake configure + native application + test binary linked successfully: `cmake -S . -B build -DCMAKE_BUILD_TYPE=Debug && cmake --build build -j2`.
+- One initial launch used wrong QTest CLI syntax (fixture paths treated as test names); corrected to exact test-function or whole-suite invocation.
+- Qt PDF viewer first smoke exposed a constructor-order null QScrollArea SIGSEGV. Moved widget construction before attaching the continuous widget. Verified `QT_QPA_PLATFORM=offscreen ./build/workbench-tests pdfLoadsAndPersistsPage`: 3 passed, 0 failed.
+- XMind round-trip initially failed only after an earlier test had already modified the shared fixture. Regenerated it (`python3 tests/generate_fixtures.py`) before isolated testing. ZIP writer uses `QList<QByteArray>` to retain source buffers until libzip closes. `QT_QPA_PLATFORM=offscreen ./build/workbench-tests xmindRoundTripAndExports`: 3 passed, 0 failed. Backup and export outputs inspected by test.
+- Verified `QT_QPA_PLATFORM=offscreen ./build/workbench-tests videoLibmpvDecodesAndPersists`: 3 passed, 0 failed, real fixture opened by libmpv.
+- Native Markdown preview now invokes XeLaTeX + `pdftoppm` for actual CJK/TeX formula images; PDF export invokes XeLaTeX and embeds local PNG assets. Generator test includes inline math, display math, tables, CJK and code. Fixed table rows to run through `longtable` after the first export caught a real TeX `Misplaced alignment tab` failure.
+- Exact Markdown XeLaTeX acceptance: `QT_QPA_PLATFORM=offscreen ./build/workbench-tests markdownNativeEditorAndExport` — 3 passed, 0 failed. It verifies HTML/source and nonempty actual XeLaTeX PDF export.
+- At last complete suite run (before final TeX iteration), `QT_QPA_PLATFORM=offscreen ./build/workbench-tests` — 9 passed, 0 failed, 298ms. Rerun full suite after last iteration.
+- `QT_QPA_PLATFORM=offscreen timeout 6s ./build/study-workbench tests/fixtures` stayed open through six-second window and exited on expected timeout; no startup errors logged. The build links no `WebEngine`, `WebView`, WebKit, CEF or Electron (`ldd build/study-workbench | grep -Ei 'WebEngine|WebView|webkit|cef|electron'` no matches).
+- Git initialized on `master`; no commits created yet. Requirement's per-checkbox commit discipline still remains. No AI feature is complete until checked only after its named command passed.

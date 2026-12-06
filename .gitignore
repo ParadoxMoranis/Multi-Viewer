@@ -1,0 +1,11 @@
+.venv/
+__pycache__/
+.pytest_cache/
+*.pyc
+*.egg-info/
+.cache/
+build/
+compile_commands.json
+tests/fixtures/*.bak
+/core
+/core.*
