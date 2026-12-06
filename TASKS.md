@@ -12,7 +12,7 @@
 - [x] PDF: asynchronous bounded rendering, zoom/fit, single/continuous, TOC, search and restored-page tests.
 - [x] Markdown: highlighted source/line numbers/outline, full GFM/CJK/math/images, background disk-cache and invalidation tests.
 - [x] XMind: JSON/XML preservation, native layout/edit/add/delete/fold/reparent, backup+atomic round-trip tests.
-- [ ] Video: native libmpv embedding, actual decoded frames, pitch-correct speed, seek, volume and resume tests.
+- [x] Video: native libmpv embedding, actual decoded frames, pitch-correct speed, seek, volume and resume tests.
 
 ## Phase 3
 - [ ] Markdown: XeLaTeX PDF embedded CJK/math/code/image pagination and self-contained HTML/source export tests.
