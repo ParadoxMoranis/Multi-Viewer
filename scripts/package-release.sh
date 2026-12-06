@@ -39,7 +39,7 @@ if command -v pacman >/dev/null; then
 fi
 # Files are normalized and sorted. Re-running against the same build and SOURCE_DATE_EPOCH
 # produces identical archives; the build itself still depends on the chosen toolchain.
-epoch=${SOURCE_DATE_EPOCH:-$(git -C "$repo_dir" log -1 --format=%ct)}
+epoch=${SOURCE_DATE_EPOCH:-$(git -c "safe.directory=$repo_dir" -C "$repo_dir" log -1 --format=%ct)}
 archive="$output_dir/$bundle.tar.gz"
 tar --sort=name --mtime="@$epoch" --owner=0 --group=0 --numeric-owner -C "$staging" -cf - "$bundle" | gzip -n > "$archive"
 (cd "$output_dir" && sha256sum "$bundle.tar.gz" > "$bundle.tar.gz.sha256")
