@@ -6,7 +6,7 @@
 ## Phase 1
 - [ ] Implement SQLite state and common document lifecycle with isolated persistence tests.
 - [ ] Implement folder search, dual tab panes, theme, session restoration and shell smoke.
-- [ ] Generate actual Chinese/math/image Markdown, direct and wrapped JSON XMind, legacy XML XMind, three-page searchable PDF and three-second audio/video fixtures.
+- [x] Generate actual Chinese/math/image Markdown, direct and wrapped JSON XMind, legacy XML XMind, three-page searchable PDF and three-second audio/video fixtures.
 
 ## Phase 2 — sequential module acceptance
 - [ ] PDF: asynchronous bounded rendering, zoom/fit, single/continuous, TOC, search and restored-page tests.

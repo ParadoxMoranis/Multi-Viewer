@@ -15,3 +15,7 @@
 - At last complete suite run (before final TeX iteration), `QT_QPA_PLATFORM=offscreen ./build/workbench-tests` — 9 passed, 0 failed, 298ms. Rerun full suite after last iteration.
 - `QT_QPA_PLATFORM=offscreen timeout 6s ./build/study-workbench tests/fixtures` stayed open through six-second window and exited on expected timeout; no startup errors logged. The build links no `WebEngine`, `WebView`, WebKit, CEF or Electron (`ldd build/study-workbench | grep -Ei 'WebEngine|WebView|webkit|cef|electron'` no matches).
 - Git initialized on `master`; no commits created yet. Requirement's per-checkbox commit discipline still remains. No AI feature is complete until checked only after its named command passed.
+
+## Verified fixture expansion
+
+- `python3 tests/generate_fixtures.py && pdfinfo tests/fixtures/sample.pdf | grep Pages && unzip -t tests/fixtures/legacy.xmind` passed: 3 PDF pages; legacy ZIP all entries valid. PDF TeX compiled twice for populated TOC. JSON fixtures cover real direct ZEN topics and wrapped-exporter compatibility; XML fixture contains notes/styles/relationship and ZIP comment for preservation tests. Existing tests now use temporary copies rather than modify fixtures. Remaining module acceptance reopened because earlier tests did not prove all requested behaviors.
