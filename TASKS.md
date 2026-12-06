@@ -4,7 +4,7 @@
 - [x] Verify native stack and dependencies; Qt Widgets/PDF/SVG/SQL + libmpv/libzip link; XeLaTeX/CJK compile verified via real three-page fixture. C++20 architecture locked in RFC.
 
 ## Phase 1
-- [ ] Implement SQLite state and common document lifecycle with isolated persistence tests.
+- [x] Implement SQLite state and common document lifecycle with isolated persistence tests.
 - [ ] Implement folder search, dual tab panes, theme, session restoration and shell smoke.
 - [x] Generate actual Chinese/math/image Markdown, direct and wrapped JSON XMind, legacy XML XMind, three-page searchable PDF and three-second audio/video fixtures.
 

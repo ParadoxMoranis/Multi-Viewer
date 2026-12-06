@@ -19,3 +19,7 @@
 ## Verified fixture expansion
 
 - `python3 tests/generate_fixtures.py && pdfinfo tests/fixtures/sample.pdf | grep Pages && unzip -t tests/fixtures/legacy.xmind` passed: 3 PDF pages; legacy ZIP all entries valid. PDF TeX compiled twice for populated TOC. JSON fixtures cover real direct ZEN topics and wrapped-exporter compatibility; XML fixture contains notes/styles/relationship and ZIP comment for preservation tests. Existing tests now use temporary copies rather than modify fixtures. Remaining module acceptance reopened because earlier tests did not prove all requested behaviors.
+
+## Native core acceptance
+
+- `QT_QPA_PLATFORM=offscreen ./build/workbench-tests stateStoreRoundTrip atomicWriteReplaces generatedFixturesAreReal` passed: **5 passed, 0 failed**. Proves persisted Chinese scalar, page integer, collision-prone map key, file arrays and media map across database reopen; atomic file replacement/error reporting; actual PDF text+TOC, PNG dimensions, direct/legacy ZIP entries, real video+audio duration. `StateStore` now uses a collision-free universal JSON envelope. Build targets share one native static library.
