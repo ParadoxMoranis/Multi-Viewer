@@ -50,3 +50,7 @@
 
 - `markdownNativeEditorAndExport` passing checks actual `%PDF-`, searchable Chinese + edited title, `pdffonts` Noto CJK embedding, `pdfimages -list` 640-pixel local image, HTML native GFM table with self-contained image bytes (no temp-file references), exact source export. Preview/external HTML reuse same sanitized Pandoc AST.
 - `cmake --build build -j2 && QT_QPA_PLATFORM=offscreen ./build/workbench-tests markdownPaginationAndUnsafeFormula`: **3 passed, 0 failed**, 2804ms. Generates real >3-page CJK/math PDF, confirms final paragraph 169 on final page, rejects `\\input{/etc/passwd}` math with explicit unsafe error and no output file. TeX shell escape disabled; no browser/HTTP renderer.
+
+## XMind export acceptance
+
+- `cmake --build build -j2 && QT_QPA_PLATFORM=offscreen ./build/workbench-tests xmindRoundTripAndExports`: **3 passed, 0 failed**, 182ms. SVG is valid XML with native text/path objects, PNG signature and dimensions are decoded, PDF is one-page vector output with Chinese root text verified by independent Poppler `pdftotext` and no raster image objects (`pdfimages -list`), outline contains edited/additional nodes. Exporting PDF does not alter sibling SVG. Qt PDFium text extraction inserts `?`/line breaks between Qt-painted CJK glyphs in this distro; Poppler independently extracts complete Chinese, so verification uses correct independent decoder rather than weakening text checks.

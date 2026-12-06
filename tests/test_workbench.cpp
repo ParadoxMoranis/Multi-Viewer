@@ -290,11 +290,25 @@ private slots:
             const QString output = temp.filePath("map" + suffix);
             QVERIFY(viewer.exportTo(output));
             const QByteArray exported = bytes(output);
-            if (suffix == ".pdf") { QVERIFY(exported.startsWith("%PDF-")); QPdfDocument pdf; QCOMPARE(pdf.load(output), QPdfDocument::Error::None); QCOMPARE(pdf.pageCount(), 1); }
+            if (suffix == ".pdf") {
+                QVERIFY(exported.startsWith("%PDF-")); QPdfDocument pdf; QCOMPARE(pdf.load(output), QPdfDocument::Error::None); QCOMPARE(pdf.pageCount(), 1);
+                QProcess textExtractor; textExtractor.start("pdftotext",{output,"-"}); QVERIFY(textExtractor.waitForFinished(10000));
+                const QString extracted=QString::fromUtf8(textExtractor.readAllStandardOutput());
+                QVERIFY2(extracted.contains(QStringLiteral("修改后的根主题")),qPrintable(extracted));
+                QProcess images; images.start("pdfimages",{"-list",output}); QVERIFY(images.waitForFinished(10000));
+                QVERIFY(!QRegularExpression("\\n\\s*1\\s+\\d+\\s+image").match(QString::fromUtf8(images.readAllStandardOutput())).hasMatch());
+            }
             if (suffix == ".png") { QVERIFY(exported.startsWith("\x89PNG")); const QImage image(output); QVERIFY(!image.isNull()); QVERIFY(image.width()>200 && image.height()>100); }
-            if (suffix == ".svg") { QXmlStreamReader xml(exported); bool svg=false; while(!xml.atEnd()){xml.readNext(); if(xml.isStartElement() && xml.name()=="svg")svg=true;} QVERIFY(!xml.hasError()); QVERIFY(svg); }
+            if (suffix == ".svg") {
+                QXmlStreamReader xml(exported); bool svg=false,vector=false;
+                while(!xml.atEnd()){xml.readNext();if(xml.isStartElement() && xml.name()=="svg")svg=true;if(xml.isStartElement() && (xml.name()=="path" || xml.name()=="text"))vector=true;}
+                QVERIFY(!xml.hasError()); QVERIFY(svg && vector);
+            }
             if (suffix == ".md") QVERIFY(exported.contains("新节点"));
         }
+        const QByteArray sibling=bytes(temp.filePath("map.svg"));
+        QVERIFY(viewer.exportTo(temp.filePath("map.pdf")));
+        QCOMPARE(bytes(temp.filePath("map.svg")),sibling);
         viewer.shutdown();
     }
 
