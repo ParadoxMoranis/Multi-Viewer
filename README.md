@@ -13,10 +13,10 @@
 | 平台 | 架构 | 发布包 |
 | --- | --- | --- |
 | Windows 10/11 | x86_64 | `.zip`；解压启动及四格式验收通过 |
-| macOS 15 | Apple Silicon / arm64 | `.zip`；待解压启动验收通过后发布 |
+| macOS 15 | Apple Silicon / arm64 | `.zip`；待 app 解压启动验收通过后发布 |
 | Arch Linux | x86_64 | `.tar.gz`；[v0.1.0 已发布](https://github.com/ParadoxMoranis/Multi-Viewer/releases/tag/v0.1.0) |
 
-Windows/macOS 原生编译、完整功能测试与真实 GUI 冒烟已通过；Windows 解压安装包验收已通过，macOS 解压应用启动验收仍在运行。下载以 Release 页面实际附件为准。Windows ARM64、Intel Mac 和其他 Linux 发行版不在当前二进制验收矩阵内。
+Windows/macOS 原生编译、完整功能测试与真实 GUI 冒烟已通过。Windows 解压安装包验收已通过；macOS 解压后 `.app` 启动验收仍待当前 CI run 确认。下载以 Release 页面实际附件为准。Windows ARM64、Intel Mac 和其他 Linux 发行版不在当前二进制验收矩阵内。
 
 **Markdown → PDF 需要 Pandoc、XeLaTeX、Poppler 与中文字体。** Windows/macOS 提供依赖安装脚本；完整 TeX 工具链很大，不伪装成轻量便携包。首次安装依赖需要联网和数 GB 磁盘空间。日常文档操作在本地进行，应用不上传文件或启动本地 Web 服务。
 

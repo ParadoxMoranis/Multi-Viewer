@@ -81,10 +81,9 @@
 - Latest local actual full native regression: `python scripts/ci/verify-platform.py build --gui`: CTest **2/2 passed**, QtTest **16 passed / 0 failed**, offscreen four-format smoke and platform GUI smoke passed.
 - Latest package verifier syntax check: `python -m py_compile scripts/ci/check-packaged-platform.py scripts/ci/verify-platform.py && bash -n scripts/package-macos.sh` passed.
 - The extracted Windows/macOS package smoke jobs must be rerun after changes; do not mark v0.2 release ready until all hosted jobs complete successfully and validated ZIPs are published.
-- Corrected the macOS deduplicator to touch only `Contents/MacOS/study-workbench`; the prior run `47650419824` failed because deleting every Mach-O's duplicate rpaths removed `QtNetwork`/`QtDBus` dependencies from QtPdf/QtGui itself. Fresh run `47651787268` is testing the targeted normalization. Linux and Windows had no failures in that candidate at the last observation.
+- Windows archive and four-format smoke were conclusively verified in `47650419824`. macOS needs one successful extracted-app startup; run `47651787268` was superseded before its result by a documentation commit, and final run `47652686145` is the current candidate.
 
 ## Preserved first release evidence
 
 - Published `v0.1.0` after successful hosted workflow `47634723194`; Linux native tests, smoke, engine audit, deterministic package, extracted executable and user-prefix installation passed. Published archive SHA-256: `4723a10f10b13774f48f188f7648d627131041f49540f1278ed9a9957b3e3160`; downloaded assets passed checksum verification. The repository was initially private; visibility later changed to public.
 - Workflow packaging originally failed due to container checkout ownership; package metadata commands use command-local `safe.directory` for the exact repository. No global Git trust change.
-- Hosted run `47649733396` was superseded by the README clarification push and cancelled while native Windows/macOS jobs were active; cancellation is not test evidence.
