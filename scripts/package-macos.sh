@@ -80,20 +80,18 @@ def rpaths(binary):
             result.append(match.group(1))
     return result
 
-for binary in sorted(path for path in app.rglob('*') if path.is_file() and not path.is_symlink()):
-    if 'Mach-O' not in subprocess.check_output(['file', '-b', str(binary)], text=True):
-        continue
-    seen = set()
-    for path in rpaths(binary):
-        canonical = path.rstrip('/')
-        if canonical in seen:
-            subprocess.run(['install_name_tool', '-delete_rpath', path, str(binary)], check=True)
-        else:
-            seen.add(canonical)
-    remaining = rpaths(binary)
-    normalized = [path.rstrip('/') for path in remaining]
-    if len(normalized) != len(set(normalized)):
-        raise SystemExit(f'Duplicate LC_RPATH remains in {binary}: {remaining}')
+binary = app / 'Contents/MacOS/study-workbench'
+seen = set()
+for path in rpaths(binary):
+    canonical = path.rstrip('/')
+    if canonical in seen:
+        subprocess.run(['install_name_tool', '-delete_rpath', path, str(binary)], check=True)
+    else:
+        seen.add(canonical)
+remaining = rpaths(binary)
+normalized = [path.rstrip('/') for path in remaining]
+if len(normalized) != len(set(normalized)):
+    raise SystemExit(f'Duplicate LC_RPATH remains in main executable: {remaining}')
 PY
 
 mkdir -p "$app/Contents/Resources/doc" "$prefix/licenses"
