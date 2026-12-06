@@ -69,9 +69,110 @@ jobs:
           if-no-files-found: ignore
           retention-days: 14
 
+  native-windows:
+    runs-on: windows-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          persist-credentials: false
+      - name: Install native UCRT64 toolchain
+        uses: msys2/setup-msys2@3c51bf698df1e37b2261f53cb67797b97761185c # v2
+        with:
+          msystem: UCRT64
+          update: true
+          path-type: inherit
+          install: >-
+            git
+            mingw-w64-ucrt-x86_64-gcc
+            mingw-w64-ucrt-x86_64-binutils
+            mingw-w64-ucrt-x86_64-cmake
+            mingw-w64-ucrt-x86_64-ninja
+            mingw-w64-ucrt-x86_64-pkgconf
+            mingw-w64-ucrt-x86_64-qt6-base
+            mingw-w64-ucrt-x86_64-qt6-pdf
+            mingw-w64-ucrt-x86_64-qt6-svg
+            mingw-w64-ucrt-x86_64-mpv
+            mingw-w64-ucrt-x86_64-libzip
+            mingw-w64-ucrt-x86_64-poppler
+            mingw-w64-ucrt-x86_64-ffmpeg
+            mingw-w64-ucrt-x86_64-python
+            mingw-w64-ucrt-x86_64-texlive-core
+            mingw-w64-ucrt-x86_64-texlive-lang-chinese
+            mingw-w64-ucrt-x86_64-texlive-lang-cjk
+            mingw-w64-ucrt-x86_64-texlive-latex-extra
+            mingw-w64-ucrt-x86_64-texlive-latex-recommended
+            mingw-w64-ucrt-x86_64-texlive-fonts-recommended
+      - name: Install native Pandoc and CJK fonts
+        shell: pwsh
+        run: ./scripts/ci/install-windows-dependencies.ps1 -SkipMsysPackages
+      - name: Build and run complete Windows acceptance
+        shell: msys2 {0}
+        run: |
+          set -euo pipefail
+          export PATH="$(cygpath -u "$LOCALAPPDATA")/NativeStudyWorkbench/tools/pandoc/3.14/pandoc-3.14:$PATH"
+          cmake -S . -B build-ci -G Ninja -DCMAKE_BUILD_TYPE=Release
+          cmake --build build-ci --parallel 2
+          python scripts/ci/verify-platform.py build-ci --gui
+      - name: Package Windows distribution
+        shell: msys2 {0}
+        run: bash scripts/package-windows.sh build-ci dist
+      - name: Verify extracted Windows package
+        shell: msys2 {0}
+        run: |
+          export PATH="$(cygpath -u "$LOCALAPPDATA")/NativeStudyWorkbench/tools/pandoc/3.14/pandoc-3.14:$PATH"
+          python scripts/ci/check-packaged-platform.py dist/*.zip --fixtures tests/fixtures
+      - uses: actions/upload-artifact@330a01c490aca151604b8cf639adc76d48f6c5d4 # v5
+        with:
+          name: native-study-workbench-windows-x86_64
+          path: dist/*
+          if-no-files-found: error
+      - name: Windows diagnostics
+        if: always()
+        uses: actions/upload-artifact@330a01c490aca151604b8cf639adc76d48f6c5d4 # v5
+        with:
+          name: windows-test-diagnostics
+          path: |
+            build-ci/Testing/Temporary/LastTest.log
+            build-ci/*smoke.png
+          if-no-files-found: ignore
+
+  native-macos:
+    runs-on: macos-15
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          persist-credentials: false
+      - name: Install native macOS dependencies
+        run: bash scripts/ci/install-macos-dependencies.sh
+      - name: Build and run complete macOS acceptance
+        run: |
+          cmake -S . -B build-ci -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_PREFIX_PATH="$HOME/Qt/6.8.3/macos" -DCMAKE_OSX_ARCHITECTURES=arm64
+          cmake --build build-ci --parallel 2
+          python3 scripts/ci/verify-platform.py build-ci --gui
+      - name: Package macOS application
+        run: bash scripts/package-macos.sh build-ci dist
+      - name: Verify extracted macOS package
+        run: python3 scripts/ci/check-packaged-platform.py dist/*.zip --fixtures tests/fixtures
+      - uses: actions/upload-artifact@330a01c490aca151604b8cf639adc76d48f6c5d4 # v5
+        with:
+          name: native-study-workbench-macos-arm64
+          path: dist/*
+          if-no-files-found: error
+      - name: macOS diagnostics
+        if: always()
+        uses: actions/upload-artifact@330a01c490aca151604b8cf639adc76d48f6c5d4 # v5
+        with:
+          name: macos-test-diagnostics
+          path: |
+            build-ci/Testing/Temporary/LastTest.log
+            build-ci/*smoke.png
+          if-no-files-found: ignore
+
   publish-release:
     if: startsWith(github.ref, 'refs/tags/')
-    needs: native-linux
+    needs: [native-linux, native-windows, native-macos]
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -80,8 +181,9 @@ jobs:
       - name: Download tested package
         uses: actions/download-artifact@634f93cb2916e3fdff6788551b99b062d0335ce0 # v5
         with:
-          name: native-study-workbench-linux-x86_64
+          pattern: native-study-workbench-*
           path: dist
+          merge-multiple: true
       - name: Publish GitHub Release
         env:
           GH_TOKEN: ${{ github.token }}

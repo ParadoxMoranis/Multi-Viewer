@@ -1,4 +1,7 @@
 #include "main_window.h"
+#include "runtime_environment.h"
+#include <QSurfaceFormat>
+#include <QFileInfo>
 #include <QApplication>
 #include <QCommandLineParser>
 #include <QDateTime>
@@ -31,12 +34,19 @@ void writeLog(QtMsgType type, const QMessageLogContext &, const QString &message
 
 int main(int argc, char **argv) {
 #if defined(Q_OS_LINUX)
-    // mpv's wid embedding is an X11 native-window contract; use XWayland when present.
     if (qEnvironmentVariableIsEmpty("QT_QPA_PLATFORM") && !qEnvironmentVariableIsEmpty("DISPLAY")) qputenv("QT_QPA_PLATFORM", "xcb");
+#endif
+#if defined(Q_OS_MACOS)
+    QSurfaceFormat format;
+    format.setRenderableType(QSurfaceFormat::OpenGL);
+    format.setVersion(3,2);
+    format.setProfile(QSurfaceFormat::CoreProfile);
+    QSurfaceFormat::setDefaultFormat(format);
 #endif
     QApplication app(argc, argv);
     QApplication::setApplicationName("NativeStudyWorkbench");
     QApplication::setOrganizationName("Local Study Tools");
+    configureRuntimeEnvironment();
     const QString logDirectory = QStandardPaths::writableLocation(QStandardPaths::AppLocalDataLocation);
     QDir().mkpath(logDirectory);
     logPath = logDirectory + "/workbench.log";
@@ -64,7 +74,7 @@ int main(int argc, char **argv) {
             window.openDocument(fixtures + "/sample.xmind", 1);
             if (QApplication::platformName() != "offscreen") {
                 for (auto *player : window.findChildren<VideoViewer *>()) player->setPaused(true);
-                QTimer::singleShot(1000, &window, [&window] { for (auto *player : window.findChildren<VideoViewer *>()) player->seek(1.0); });
+                QTimer::singleShot(2000, &window, [&window] { for (auto *player : window.findChildren<VideoViewer *>()) if(player->duration()>0)player->seek(1.0); });
             }
             window.show();
             if (QApplication::platformName() != "offscreen") { window.raise(); window.activateWindow(); }
@@ -81,6 +91,14 @@ int main(int argc, char **argv) {
             });
             QTimer::singleShot(4000, &window, [&] {
                 bool valid = window.paneCount() == 2 && window.tabCount(0) == 2 && window.tabCount(1) == 2;
+                if(qEnvironmentVariableIsSet("WORKBENCH_VERIFY_NATIVE_VIDEO")){
+                    for(auto *player:window.findChildren<VideoViewer *>()){
+                        if(player->decodedWidth()<=0 || !player->lastError().isEmpty())valid=false;
+#if defined(Q_OS_MACOS)
+                        if(player->presentedFrames()<=0)valid=false;
+#endif
+                    }
+                }
 #if defined(Q_OS_LINUX)
                 QFile maps("/proc/self/maps");
                 if (maps.open(QIODevice::ReadOnly)) {

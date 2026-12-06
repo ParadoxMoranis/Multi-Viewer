@@ -30,3 +30,8 @@
 - [x] Add native Arch Linux CI build/test/smoke/no-browser auditing with read-only build permissions.
 - [x] Add deterministic release archive/checksum, desktop metadata/icon and user-local installer; validate extracted executable.
 - [x] Push workflow/source and publish v0.1.0 GitHub Release; record actual hosted workflow/release results.
+
+## Native Windows and macOS compatibility
+- [ ] Implement Win32 native video embedding, macOS OpenGL libmpv render surface and Unicode tool/path compatibility.
+- [ ] Add verified Windows UCRT64 and macOS Apple Silicon dependencies, complete native platform tests and runnable distributions.
+- [ ] Gate v0.2.0 Release on Linux/Windows/macOS CI and publish platform assets with actual test results.

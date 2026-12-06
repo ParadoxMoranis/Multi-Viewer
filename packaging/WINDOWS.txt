@@ -1,0 +1,150 @@
+Native Study Workbench - Windows x64 native release
+
+WHAT IS IN THIS ZIP
+
+Native C++20/Qt Widgets study-workbench.exe, Qt/PDFium, libmpv/FFmpeg,
+libzip, their recursively resolved non-system DLLs, Windows/offscreen Qt
+platform plugins, SQLite and image plugins. No WebView, WebEngine, Chromium,
+CEF, Electron, local HTTP server or browser process is used by this program.
+Windows system DLLs are supplied by Windows, not copied from the build host.
+
+This is NOT a fully portable distribution: Markdown preview, mathematical
+formulas and Markdown PDF/HTML export require external Pandoc, MSYS2 UCRT64
+XeLaTeX/Poppler and the named Noto fonts below. PDF, XMind and video use the
+bundled native runtime. Install the external toolchain before using Markdown;
+no feature is replaced with a fake fallback when dependencies are absent.
+Allow several GB of disk space for MSYS2 and TeX Live, and internet access
+for first-time setup. After installation, normal use is local/offline.
+
+Windows 10/11 x64 is the target. Windows ARM64 is not a native target of this
+archive. The executable is unsigned; the ZIP checksum verifies integrity,
+not publisher identity or code-signing trust.
+
+FIRST-TIME SETUP
+
+1. Install MSYS2 from https://www.msys2.org/ to C:\msys64 (recommended).
+   Open its UCRT64 terminal and update the system:
+
+     pacman -Syu
+
+   If instructed to close the terminal, do so, reopen UCRT64 and run the
+   update again. Do not mix MINGW64/CLANG64 libraries into this UCRT64 build.
+
+2. Extract this complete ZIP to a writable directory. Open PowerShell in
+   the extracted directory and install dependencies for the current user:
+
+     powershell -NoProfile -ExecutionPolicy Bypass -File .\setup-dependencies.ps1
+
+   For an existing MSYS2 elsewhere, supply its absolute Windows path:
+
+     powershell -NoProfile -ExecutionPolicy Bypass -File .\setup-dependencies.ps1 -MsysRoot D:\msys64
+
+   The script calls pacman for the documented UCRT64 package set, installs
+   the official native Pandoc 3.14 ZIP (pinned SHA-256), registers fonts in
+   the current user's Windows font registry, copies them into MSYS2's
+   Fontconfig font directory, and refreshes fc-cache. No Chocolatey or
+   administrator account is required for the recommended writable MSYS2
+   installation. Do not run setup against an MSYS2 owned by another user.
+   Inspect scripts before running them if required by your security policy.
+
+3. Double-click launch.cmd, or pass a notes directory from cmd.exe:
+
+     launch.cmd "D:\Study\Notes"
+
+   For a non-default MSYS2 location, set this before launching:
+
+     set "WORKBENCH_MSYS2_ROOT=D:\msys64"
+     launch.cmd "D:\Study\Notes"
+
+   A persistent user environment variable of the same name also works.
+   The launcher adds its own bin directory, pinned user Pandoc directory,
+   and the selected UCRT64 bin directory to the subprocess PATH. It keeps
+   your working directory and forwards arguments. Directly launching the
+   EXE instead requires pandoc.exe, xelatex.exe and pdftoppm.exe on PATH.
+   Open a new terminal to see persistent user PATH changes made by setup.
+
+The setup script is also scripts/ci/install-windows-dependencies.ps1 in the
+source repository. -SkipMsysPackages skips only pacman, not Pandoc or fonts;
+CI uses this after msys2/setup-msys2 installs the identical package set.
+
+EXACT MSYS2 PACKAGE SET
+
+Each item below has the prefix mingw-w64-ucrt-x86_64-:
+
+  gcc binutils cmake ninja pkgconf python
+  qt6-base qt6-pdf qt6-svg mpv libzip poppler ffmpeg
+  texlive-core texlive-lang-chinese texlive-lang-cjk
+  texlive-latex-extra texlive-latex-recommended texlive-fonts-recommended
+
+The compiler/build packages are included to support source builds and the
+same reproducible setup contract as CI. Runtime binaries in the ZIP do not
+need the compiler. texlive-core supplies the XeTeX/LaTeX base and depends on
+texlive-bin; the other collections supply ctex, xeCJK, fontspec, standalone,
+amsmath/amssymb, cancel and Pandoc's full default PDF template dependencies.
+Do not replace this list with a minimal TeX installation or drop the CJK
+collections. Poppler supplies pdftoppm/pdftotext/pdffonts/pdfimages.
+
+The installer downloads static official Noto fonts at pinned upstream
+revisions with these exact family names:
+
+  Noto Sans CJK SC       (Windows Qt UI and CJK sans-serif PDF text)
+  Noto Serif CJK SC      (Chinese math/document PDF text)
+  Noto Sans Mono CJK SC  (Chinese monospace text)
+  Noto Serif            (Latin regular/bold/italic/bold-italic text)
+  Noto Sans Mono        (Latin monospace text)
+
+Windows user copies: %LOCALAPPDATA%\Microsoft\Windows\Fonts
+XeTeX copies: <MSYS2>\ucrt64\share\fonts\native-study-workbench
+Font hashes: %LOCALAPPDATA%\NativeStudyWorkbench\tools\fonts-sha256.txt
+Pandoc: %LOCALAPPDATA%\NativeStudyWorkbench\tools\pandoc\3.14\pandoc-3.14
+
+SOURCES AND BUILDING
+
+Package inventory and verified TeX collection names:
+  https://packages.msys2.org/groups/mingw-w64-ucrt-x86_64-texlive-full
+  https://packages.msys2.org/packages/mingw-w64-ucrt-x86_64-texlive-core
+  https://packages.msys2.org/packages/mingw-w64-ucrt-x86_64-qt6-pdf
+Pandoc official native binaries:
+  https://github.com/jgm/pandoc/releases/tag/3.14
+Noto official font repositories (SIL Open Font License):
+  https://github.com/notofonts/noto-cjk
+  https://github.com/notofonts/noto-fonts
+Qt deployment tool:
+  https://doc.qt.io/qt-6/windows-deployment.html
+
+From the source repository, after setup, use MSYS2 UCRT64:
+
+  export PATH="$(cygpath -u "$LOCALAPPDATA")/NativeStudyWorkbench/tools/pandoc/3.14/pandoc-3.14:$PATH"
+  cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release
+  cmake --build build --parallel 2
+  ctest --test-dir build --output-on-failure
+  QT_QPA_PLATFORM=offscreen ./build/study-workbench.exe --smoke tests/fixtures --screenshot build/native-smoke.png
+  bash scripts/package-windows.sh build dist
+
+CI must pass its Pandoc directory through to the MSYS2 shell too: use
+msys2/setup-msys2 path-type: inherit after GITHUB_PATH was updated, or the
+explicit export above. Tests must retain the real UCRT64/Pandoc PATH so
+QProcess exercises the same external renderers as the application.
+Offscreen verifies real decoding/control and document exports, not visible
+Windows GPU composition. An interactive desktop run is needed to inspect
+on-screen hardware-decoded video. libmpv may fall back to software decoding.
+
+INTEGRITY AND LICENSES
+
+Verify the downloaded ZIP before extraction from PowerShell:
+
+  Get-FileHash .\native-study-workbench-0.2.0-windows-x86_64.zip -Algorithm SHA256
+
+Compare its hexadecimal hash with the adjacent .zip.sha256 download. In
+MSYS2, sha256sum -c FILE.zip.sha256 performs the comparison automatically.
+Keep all files/subdirectories of the extracted archive together.
+
+linked-libraries.txt records PE import edges; build-packages.txt records
+exact versions of bundled MSYS2 packages. licenses contains their packaged
+license notices and corresponding source locations. Qt/PDFium, mpv/FFmpeg,
+libzip and their dependencies retain their respective licenses; components
+can have GPL as well as LGPL/permissive terms. This distribution does not
+relicense them or claim that all dependencies are permissively licensed.
+Use the recorded package versions and MSYS2 source archive/recipe links for
+corresponding dependency sources. Pandoc, TeX and fonts are installed from
+the upstream/package-manager sources and are not embedded into this ZIP.

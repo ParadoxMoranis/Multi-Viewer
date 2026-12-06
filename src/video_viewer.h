@@ -10,6 +10,7 @@ class QComboBox;
 class QFrame;
 class QBoxLayout;
 
+class MpvGlSurface;
 class VideoViewer final : public DocumentViewer {
     Q_OBJECT
 public:
@@ -42,6 +43,7 @@ public:
     int decodedHeight() const;
     bool pitchCorrection() const;
     QString lastError() const;
+    int presentedFrames() const;
     void setFullscreen(bool fullscreen);
     bool fullscreen() const;
 signals:
@@ -62,6 +64,8 @@ private:
     bool setDouble(const char *name, double value);
     void report(const QString &operation, int error);
     void reportMessage(const QString &message);
+    void loadMedia();
+    MpvGlSurface *glSurface_ = nullptr;
     mpv_handle *mpv_ = nullptr;
     QFrame *video_;
     QSlider *seek_;

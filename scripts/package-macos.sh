@@ -1,0 +1,141 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+repo_dir=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)
+build_dir=${1:-"$repo_dir/build"}
+output_dir=${2:-"$repo_dir/dist"}
+version=${3:-$(awk '/^project\(/ {for(i=1;i<=NF;i++) if($i=="VERSION") {print $(i+1);exit}}' "$repo_dir/CMakeLists.txt")}
+qt_dir=${QT_ROOT_DIR:-"$HOME/Qt/6.8.3/macos"}
+if [[ $(uname -s) != Darwin || $(uname -m) != arm64 ]]; then
+    printf 'Create the macOS arm64 release on a native Apple Silicon Mac.\n' >&2
+    exit 1
+fi
+if [[ ! $version =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+    printf 'Version must be a semantic release version (x.y.z).\n' >&2
+    exit 1
+fi
+if [[ ! -d "$build_dir" ]]; then
+    printf 'Build directory does not exist: %s\n' "$build_dir" >&2
+    exit 1
+fi
+build_dir=$(cd "$build_dir" && pwd)
+if [[ ! -f "$build_dir/CMakeCache.txt" ]]; then
+    printf 'Build directory is not a configured CMake build: %s\n' "$build_dir" >&2
+    exit 1
+fi
+configured_prefix=$(awk -F= '/^CMAKE_PREFIX_PATH:UNINITIALIZED=/ {print $2; exit}' "$build_dir/CMakeCache.txt")
+if [[ -n $configured_prefix && -d $configured_prefix ]]; then
+    qt_dir=$configured_prefix
+fi
+if [[ ! -x "$qt_dir/bin/macdeployqt" ]]; then
+    printf 'Qt macdeployqt not found; set QT_ROOT_DIR to the Qt SDK prefix.\n' >&2
+    exit 1
+fi
+mkdir -p "$output_dir"
+output_dir=$(cd "$output_dir" && pwd)
+bundle="native-study-workbench-${version}-macos-arm64"
+staging=$(mktemp -d)
+trap 'rm -rf -- "$staging"' EXIT
+prefix="$staging/$bundle"
+cmake --install "$build_dir" --prefix "$prefix"
+app="$prefix/study-workbench.app"
+executable="$app/Contents/MacOS/study-workbench"
+if [[ ! -x "$executable" ]]; then
+    printf 'CMake did not install study-workbench.app at the package root.\n' >&2
+    exit 1
+fi
+lipo -verify_arch arm64 "$executable"
+
+# First bundle non-Qt dylibs recursively (libmpv, FFmpeg codecs, libzip and
+# their dependency closure). Do not flatten Qt frameworks into dylib files.
+# macdeployqt then deploys Qt frameworks, Cocoa/SQL/SVG plugins and qt.conf.
+# No preinstalled Homebrew directory may be needed by the packaged Mach-O code.
+dylibbundler -b -cd -ns -x "$executable" \
+    -d "$app/Contents/Frameworks/" -p '@executable_path/../Frameworks/' \
+    -s "$(brew --prefix)/lib" -s "$qt_dir/lib" </dev/null
+"$qt_dir/bin/macdeployqt" "$app" -always-overwrite -verbose=2 \
+    "-libpath=$qt_dir/lib" "-libpath=$(brew --prefix)/lib"
+
+mkdir -p "$app/Contents/Resources/doc" "$prefix/licenses"
+cp "$repo_dir/packaging/MACOS.txt" "$prefix/MACOS.txt"
+cp "$repo_dir/packaging/MACOS.txt" "$app/Contents/Resources/doc/MACOS.txt"
+cp "$repo_dir/README.md" "$app/Contents/Resources/doc/README.md"
+cp "$repo_dir/docs/RFC.md" "$app/Contents/Resources/doc/RFC.md"
+cp "$repo_dir/scripts/ci/install-macos-dependencies.sh" "$prefix/install-dependencies.sh"
+printf '%s\n' "$version" > "$prefix/VERSION"
+brew list --versions > "$prefix/build-packages.txt"
+printf 'Qt SDK 6.8.3 macOS universal (arm64 application)\n' >> "$prefix/build-packages.txt"
+
+# Retain the source formulae, source URLs and upstream notices shipped by the
+# Homebrew kegs whose libraries are redistributed. Qt's installer license
+# directory is copied when present, alongside explicit upstream license links.
+while IFS= read -r formula; do
+    [[ -n $formula ]] || continue
+    keg=$(brew --prefix "$formula")
+    mkdir -p "$prefix/licenses/$formula"
+    if [[ -d "$keg/.brew" ]]; then
+        cp -R "$keg/.brew" "$prefix/licenses/$formula/formula"
+    fi
+    while IFS= read -r -d '' notice; do
+        relative=${notice#"$keg/"}
+        mkdir -p "$prefix/licenses/$formula/$(dirname "$relative")"
+        cp "$notice" "$prefix/licenses/$formula/$relative"
+    done < <(find -L "$keg" -type f \( -iname 'license*' -o -iname 'copying*' \
+        -o -iname 'copyright*' -o -iname 'notice*' \) -print0)
+done < <({ printf '%s\n' mpv libzip; brew deps --installed mpv libzip; } | sort -u)
+if [[ -d "$qt_dir/licenses" ]]; then
+    cp -R "$qt_dir/licenses" "$prefix/licenses/Qt"
+fi
+
+# Audit every bundled Mach-O, including Qt plugins, not just the executable.
+# Reject browser engines and any remaining absolute non-system dependency.
+python3 - "$app" "$prefix/linked-libraries.txt" <<'PY'
+import pathlib
+import re
+import subprocess
+import sys
+
+app = pathlib.Path(sys.argv[1]).resolve()
+report = pathlib.Path(sys.argv[2])
+forbidden = re.compile(r'QtWebEngine|QtWebView|QtWebKit|Chromium|Electron|libcef', re.I)
+errors = []
+with report.open('w') as stream:
+    for path in sorted(app.rglob('*')):
+        if not path.is_file() or path.is_symlink():
+            continue
+        kind = subprocess.check_output(['file', '-b', str(path)], text=True)
+        if 'Mach-O' not in kind:
+            continue
+        subprocess.run(['lipo', '-verify_arch', 'arm64', str(path)], check=True)
+        text = subprocess.check_output(['otool', '-L', str(path)], text=True)
+        stream.write(text.replace(str(app), 'study-workbench.app'))
+        if forbidden.search(str(path)) or forbidden.search(text):
+            errors.append(f'browser runtime in {path.relative_to(app)}')
+        for line in text.splitlines():
+            if ' (compatibility version ' not in line:
+                continue
+            dep = line.strip().split(' (compatibility version ', 1)[0]
+            if dep.startswith('/') and not dep.startswith(('/System/Library/', '/usr/lib/')):
+                errors.append(f'external library {dep} in {path.relative_to(app)}')
+if errors:
+    raise SystemExit('\n'.join(errors))
+PY
+
+# Ad-hoc signing makes the relocated arm64 code executable. This is not a
+# Developer ID signature and does not claim Gatekeeper approval/notarization.
+while IFS= read -r -d '' binary; do
+    if file -b "$binary" | grep -q 'Mach-O'; then
+        codesign --force --sign - "$binary"
+    fi
+done < <(find "$app/Contents" -type f -print0)
+while IFS= read -r -d '' framework; do
+    codesign --force --sign - "$framework"
+done < <(find "$app/Contents" -depth -type d -name '*.framework' -print0)
+codesign --force --sign - "$app"
+codesign --verify --deep --strict --verbose=2 "$app"
+
+# ditto preserves framework symlinks, executable modes and the .app structure.
+archive="$output_dir/$bundle.zip"
+ditto -c -k --sequesterRsrc --keepParent "$prefix" "$archive"
+(cd "$output_dir" && shasum -a 256 "$bundle.zip" > "$bundle.zip.sha256")
+printf 'Created %s\n' "$archive"

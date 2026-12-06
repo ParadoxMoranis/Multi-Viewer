@@ -4,6 +4,7 @@
 #include "markdown_viewer.h"
 #include "xmind_viewer.h"
 #include "video_viewer.h"
+#include "runtime_environment.h"
 #include "workspace_index.h"
 #include <QDir>
 #include <QCursor>
@@ -73,6 +74,7 @@ private slots:
         qputenv("XDG_CONFIG_HOME", QFile::encodeName(environment_.filePath("config")));
         qputenv("XDG_CACHE_HOME", QFile::encodeName(environment_.filePath("cache")));
         QApplication::setApplicationName("WorkbenchNativeTests");
+        configureRuntimeEnvironment();
     }
 
     void stateStoreRoundTrip() {
@@ -419,6 +421,15 @@ private slots:
         QCOMPARE(restored.playbackSpeed(),1.5);
         QCOMPARE(restored.volume(),62.);
         restored.shutdown();
+    }
+
+    void unicodeNativeFilePaths(){
+        QTemporaryDir temp;
+        const QString directory=temp.filePath(QStringLiteral("中文资料 空格"));QVERIFY(QDir().mkpath(directory));
+        const QString map=directory+QStringLiteral("/思维图.xmind");QVERIFY(QFile::copy(fixture("sample.xmind"),map));
+        XMindDocument doc(map);doc.root()->title=QStringLiteral("跨平台文字");doc.markDirty();QVERIFY(doc.save());QVERIFY(XMindDocument(map).outline().contains(QStringLiteral("跨平台文字")));
+        const QString media=directory+QStringLiteral("/网课视频.mp4");QVERIFY(QFile::copy(fixture("sample.mp4"),media));
+        StateStore state(temp.filePath("state.sqlite3"));VideoViewer viewer(media,&state);viewer.setPaused(true);QTRY_COMPARE_WITH_TIMEOUT(viewer.decodedWidth(),320,10000);QVERIFY2(viewer.lastError().isEmpty(),qPrintable(viewer.lastError()));viewer.shutdown();
     }
 
     void advancedVideoControlsAndContainers() {

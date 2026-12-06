@@ -471,7 +471,7 @@ QByteArray XMindDocument::serialize(QString *error) const {
     temporary.setAutoRemove(false);
     temporary.close();
     int zipError = 0;
-    zip_t *archive = zip_open(QFile::encodeName(temporaryPath).constData(), 0, &zipError);
+    zip_t *archive = zip_open(temporaryPath.toUtf8().constData(), 0, &zipError);
     if (!archive) { fail(error, QStringLiteral("Cannot open temporary XMind ZIP (%1)").arg(zipError)); return {}; }
     // Replace one entry in a copy of the archive: libzip retains all other compressed
     // resources, comments, timestamps, permissions and extra fields. Keep this buffer
@@ -521,6 +521,7 @@ bool XMindDocument::save(QString *error) {
     previousBytes = previousInput.readAll();
     if (previousInput.error() != QFileDevice::NoError) return fail(error, previousInput.errorString());
     if (digest(previousBytes) != identity_) return fail(error, QStringLiteral("XMind file changed outside the application; save cancelled"));
+    previousInput.close();
     if (!atomicWrite(path_ + QStringLiteral(".bak"), previousBytes, error)) return false;
     if (!unchanged()) return false;
     if (!output.commit()) return fail(error, output.errorString());

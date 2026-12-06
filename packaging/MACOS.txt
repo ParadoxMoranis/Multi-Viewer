@@ -1,0 +1,78 @@
+Native Study Workbench — macOS arm64 application
+
+This is a native Apple Silicon macOS application bundle (`study-workbench.app`),
+not a Linux compatibility layer. The ZIP package includes the Qt runtime and
+plugins and recursively bundled Homebrew dylib dependencies for libmpv, FFmpeg,
+and libzip. Qt WebEngine, Qt WebView, Chromium and browser runtimes are not used.
+
+Supported build target
+  macOS 15 arm64 (Apple Silicon)
+
+Build requirements
+  Xcode Command Line Tools, Homebrew, and the Qt 6.8.3 macOS SDK with Qt PDF.
+  Homebrew formulae: cmake, ninja, pkgconf, mpv, libzip, dylibbundler, pandoc,
+  poppler, ffmpeg and texlive.
+  Homebrew font casks: font-noto-serif, font-noto-serif-cjk-sc,
+  font-noto-sans-cjk-sc and font-noto-sans-mono-cjk-sc.
+
+Qt PDF is a Qt installer extension, not a Homebrew formula. The dependency
+bootstrap installs the universal macOS Qt 6.8.3 SDK and qtpdf extension through
+`aqtinstall` in a private Python virtual environment. Build with
+CMAKE_PREFIX_PATH="$HOME/Qt/6.8.3/macos". On another Qt location, set
+QT_ROOT_DIR to the SDK root when packaging. Use the application Qt SDK matching
+the one used to build it.
+
+Bootstrap on Apple Silicon (from repository root)
+  ./scripts/ci/install-macos-dependencies.sh
+
+The separate --runtime-only option installs the external runtime tools and
+fonts without installing build tools or Qt:
+  ./scripts/ci/install-macos-dependencies.sh --runtime-only
+
+Build and run the full headless tests on macOS
+  cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release \
+    -DCMAKE_PREFIX_PATH="$HOME/Qt/6.8.3/macos"
+  cmake --build build --parallel
+  QT_QPA_PLATFORM=offscreen ctest --test-dir build --output-on-failure
+
+The complete test suite runs in headless/offscreen Qt mode. To exercise the
+actual Cocoa GUI and libmpv OpenGL preview on a logged-in Mac, run the
+repository's GUI smoke command with QT_QPA_PLATFORM unset; an offscreen test
+cannot validate visible video rendering.
+
+Package the CMake-installed .app from a native arm64 build
+  ./scripts/package-macos.sh build dist
+
+Creates dist/native-study-workbench-VERSION-macos-arm64.zip and a neighboring
+SHA-256 checksum file. Verify in dist with:
+  shasum -a 256 -c native-study-workbench-VERSION-macos-arm64.zip.sha256
+
+The package uses an ad-hoc code signature so relocated binaries can run; it is
+not Developer ID signed, notarized, or represented as Gatekeeper-approved.
+Users may need to approve the downloaded app in macOS Privacy & Security. The
+archive is not a signed installer. No privileged installer or automatic system
+changes are provided.
+
+External runtime dependencies
+  Pandoc converts Markdown, XeLaTeX (`xelatex`) from TeX Live creates the PDF,
+  and Poppler (`pdftoppm`) rasterizes PDF pages. These tools are intentionally
+  installed separately and are not falsely claimed to be bundled. Install them
+  with `./scripts/ci/install-macos-dependencies.sh --runtime-only` or Homebrew:
+  brew install pandoc poppler ffmpeg texlive
+
+  Default Homebrew executable prefix is /opt/homebrew/bin on arm64; a Homebrew
+  installation in /usr/local is also recognized. TeX Live's native installer
+  uses /Library/TeX/texbin; Homebrew's TeX Live provides its own `xelatex` in
+  Homebrew's bin directory. Ensure those locations are available to GUI-launched
+  applications. The bootstrap installs these runtime packages for the current
+  user/machine; the package does not mutate shell startup files.
+
+Fonts are installed for the current macOS user in ~/Library/Fonts by Homebrew
+Cask. The casks are Noto Serif, Noto Serif CJK SC, Noto Sans CJK SC and Noto Sans
+Mono CJK SC. Restart the app after installing fonts so Core Text can discover
+them.
+
+The archive records Homebrew formula versions, Qt SDK version and dependency
+license/notice files for the redistributable native libraries. Qt, libmpv,
+FFmpeg, libzip and all other dependencies remain under their respective upstream
+licenses. Review those notices before redistribution. See README.md and docs/RFC.md.

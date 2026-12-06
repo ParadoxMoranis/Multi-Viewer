@@ -41,3 +41,9 @@ Reference: https://moranis.blog/ and its `/_astro/variables.CA6GPlVR.css`, inspe
 Replace permanent left tree with right-edge native child drawer. A persistent slim edge handle plus cursor proximity timer reveals it; leaving both drawer/handle hides after delay unless pinned or keyboard-focused. Animation uses native QWidget geometry, no reparenting libmpv. File → Open directory remains main entry; double-click material always creates a new tab in active lane.
 
 Index root depth = 0; scan supported documents/videos in directories through depth 5 inclusive, never enter depth 6 or follow symlink directories. Each directory may contain at most 200 directly contained supported display/play files; 201st causes that branch to be rejected with a visible limit notice (no silent partial 200-file view). Non-viewable files do not count or appear. Watch admitted directories and cancel stale scans. This bounds depth and per-directory materials, without claiming to cap the total number of allowed sibling directories.
+
+## Windows/macOS native compatibility
+
+v0.2 targets native Windows x86_64 (MSYS2 UCRT64 GCC/Qt/PDFium/libmpv/libzip) and macOS Apple Silicon (Homebrew Qt/mpv/libzip/Pandoc/TeX). Windows uses the documented Win32 HWND `wid` mpv path; macOS uses native QOpenGLWidget with the libmpv OpenGL render API instead of treating NSView pointers as X11 IDs. Render context freed before mpv handle. Offscreen continues real null-output decoder tests; hosted native GUI smoke separately exercises platform output and macOS GL frames.
+
+CMake compiler options and macOS .app metadata are platform-aware. Native tools discovered on GUI launch (Finder/Explorer PATH differs from terminals); file paths passed UTF-8 to libmpv/libzip, Qt handles filesystem IO. Platform packages explicitly document external TeX/fonts dependencies rather than fake stub rendering. CI runners must actually install/build/link/test all requirements before platform support is marked verified.

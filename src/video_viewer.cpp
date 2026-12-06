@@ -1,4 +1,5 @@
 #include "video_viewer.h"
+#include "mpv_gl_surface.h"
 #include <QApplication>
 #include <QBoxLayout>
 #include <QComboBox>
@@ -92,7 +93,14 @@ VideoViewer::VideoViewer(QString path, StateStore *state, QWidget *parent)
     QPalette surfacePalette = video_->palette();
     surfacePalette.setColor(QPalette::Window, Qt::black);
     video_->setPalette(surfacePalette);
-    video_->setAttribute(Qt::WA_NativeWindow);
+#if defined(Q_OS_MACOS)
+    if(QApplication::platformName()!="offscreen"){
+        delete video_;
+        glSurface_=new MpvGlSurface(this);
+        video_=nullptr;
+    }
+#endif
+    if(video_)video_->setAttribute(Qt::WA_NativeWindow);
     seek_->setObjectName("videoTimeline");
     seek_->setAccessibleName(tr("播放进度"));
     seek_->setToolTip(tr("点击或拖动精确定位；Home 到开头，End 到结尾"));
@@ -168,7 +176,7 @@ VideoViewer::VideoViewer(QString path, StateStore *state, QWidget *parent)
     layout->setContentsMargins(0, 0, 0, 0);
     layout->setSizeConstraint(QLayout::SetNoConstraint);
     layout->setSpacing(0);
-    layout->addWidget(video_, 1); layout->addWidget(panel);
+    layout->addWidget(glSurface_?static_cast<QWidget *>(glSurface_):static_cast<QWidget *>(video_),1); layout->addWidget(panel);
 
     const QVariantMap saved = state->get("video:" + this->path(), QVariantMap{}).toMap();
     const auto savedNumber = [&saved](const char *key, double fallback, double low, double high) {
@@ -194,7 +202,9 @@ VideoViewer::VideoViewer(QString path, StateStore *state, QWidget *parent)
             const int rc = mpv_set_option_string(mpv_, name, value);
             if (rc < 0) throw std::runtime_error(QString("libmpv %1: %2").arg(name, mpv_error_string(rc)).toStdString());
         };
+#if defined(Q_OS_LINUX)
         if (!headless && QApplication::platformName() != "xcb") throw std::runtime_error("libmpv wid embedding requires Qt xcb/XWayland; launch with QT_QPA_PLATFORM=xcb");
+#endif
         option("config", "no");
         option("load-scripts", "no");
         option("terminal", "no");
@@ -204,6 +214,7 @@ VideoViewer::VideoViewer(QString path, StateStore *state, QWidget *parent)
         option("keep-open", "yes");
         option("hwdec", decodeSetting(decodeMode_));
         if (headless) { option("vo", "null"); option("ao", "null"); }
+        else if(glSurface_)option("vo","libmpv");
         else {
             const QByteArray wid = QByteArray::number(static_cast<qulonglong>(video_->winId()));
             option("wid", wid.constData());
@@ -215,11 +226,11 @@ VideoViewer::VideoViewer(QString path, StateStore *state, QWidget *parent)
         setPlaybackSpeed(speedValue_);
         setBrightness(brightnessValue_);
         setMuted(muted_);
-        const QByteArray filename = QFile::encodeName(this->path());
-        const QByteArray start = QByteArray("start=") + QByteArray::number(resume_, 'f', 3);
-        const char *args[] = {"loadfile", filename.constData(), "replace", "-1", start.constData(), nullptr};
-        const int rc = mpv_command(mpv_, args);
-        if (rc < 0) throw std::runtime_error(QString("libmpv loadfile: %1").arg(mpv_error_string(rc)).toStdString());
+        if(glSurface_){
+            glSurface_->attach(mpv_);
+            connect(glSurface_,&MpvGlSurface::ready,this,&VideoViewer::loadMedia,Qt::QueuedConnection);
+            connect(glSurface_,&MpvGlSurface::failed,this,&VideoViewer::reportMessage);
+        }else loadMedia();
     } catch (...) { mpv_terminate_destroy(mpv_); mpv_ = nullptr; throw; }
 
     connect(play_, &QPushButton::clicked, this, &VideoViewer::togglePause);
@@ -268,7 +279,8 @@ VideoViewer::VideoViewer(QString path, StateStore *state, QWidget *parent)
     connect(&timer_, &QTimer::timeout, this, &VideoViewer::pollMpv);
     QWidget *shortcutTargets[] = {video_, seek_, volume_, brightness_, mute_, fullscreenButton_, play_,
         speed_, speed_->lineEdit(), decode_, back, forward, reset, help};
-    for (QWidget *target : shortcutTargets) target->installEventFilter(this);
+    for (QWidget *target : shortcutTargets) if(target)target->installEventFilter(this);
+    if(glSurface_)glSurface_->installEventFilter(this);
     timer_.start(100);
 }
 
@@ -413,7 +425,7 @@ void VideoViewer::persist() {
 }
 
 bool VideoViewer::save() { if (!shuttingDown_) pollMpv(); persist(); return true; }
-void VideoViewer::shutdown() { if (shuttingDown_) return; if (mpv_) save(); shuttingDown_ = true; timer_.stop(); if (mpv_) { mpv_terminate_destroy(mpv_); mpv_ = nullptr; } }
+void VideoViewer::shutdown() { if (shuttingDown_) return; if (mpv_) save(); shuttingDown_ = true; timer_.stop(); if(glSurface_)glSurface_->release(); if (mpv_) { mpv_terminate_destroy(mpv_); mpv_ = nullptr; } }
 
 void VideoViewer::setPlaybackSpeed(double speed) {
     if (!std::isfinite(speed)) { reportMessage(tr("播放速度必须为有限数值。")); return; }
@@ -483,6 +495,16 @@ bool VideoViewer::pitchCorrection() const { int value = 0; return mpv_ && mpv_ge
 QString VideoViewer::lastError() const { return error_; }
 void VideoViewer::setFullscreen(bool fullscreen) { fullscreen_ = fullscreen; refreshControls(); }
 bool VideoViewer::fullscreen() const { return fullscreen_; }
+
+void VideoViewer::loadMedia(){
+    if(!mpv_ || shuttingDown_)return;
+    const QByteArray filename=path().toUtf8();
+    const QByteArray start=QByteArray("start=")+QByteArray::number(resume_,'f',3);
+    const char *args[]={"loadfile",filename.constData(),"replace","-1",start.constData(),nullptr};
+    const int rc=mpv_command(mpv_,args);
+    if(rc<0)report("loadfile",rc);
+}
+int VideoViewer::presentedFrames() const {return glSurface_?glSurface_->presentedFrames():0;}
 
 void VideoViewer::showShortcutHelp() {
     auto *help = new QMessageBox(QMessageBox::Information, tr("视频快捷键"),
