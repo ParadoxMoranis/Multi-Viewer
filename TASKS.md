@@ -32,6 +32,6 @@
 - [x] Push workflow/source and publish v0.1.0 GitHub Release; record actual hosted workflow/release results.
 
 ## Native Windows and macOS compatibility
-- [x] Implement Win32 native video embedding, macOS OpenGL libmpv render surface and Unicode tool/path compatibility; complete hosted GUI and native feature test suites for both operating systems.
-- [ ] Add verified Windows UCRT64 and macOS Apple Silicon dependencies, complete native platform tests and runnable distributions. Windows package check passed in run 47650419824; macOS app packaging fix is being reverified in run 47652686145.
-- [ ] Gate v0.2.0 Release on Linux/Windows/macOS CI and publish platform assets with actual test results.
+- [x] Complete hosted Windows test, GUI and extracted package acceptance; record the transient XeLaTeX `Access is denied` observation and the two clean full-suite reruns.
+- [x] Add verified Windows UCRT64 and macOS Apple Silicon dependencies, full platform suites and runnable distribution package archive acceptance.
+- [x] Gate and publish v0.2.0 Windows/macOS/Linux assets after all three archive verification gates passed. Preserve the transient Windows long-document XeLaTeX `Access is denied` run and two full Windows acceptance reruns which passed 16/16.
