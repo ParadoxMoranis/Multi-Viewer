@@ -19,7 +19,10 @@ with tempfile.TemporaryDirectory(prefix="workbench-ci-") as temporary:
     base=Path(temporary)
     env=os.environ.copy()
     env.update(XDG_CONFIG_HOME=str(base/"config"),XDG_CACHE_HOME=str(base/"cache"),XDG_DATA_HOME=str(base/"data"),QT_QPA_PLATFORM="offscreen")
-    subprocess.run(["ctest","--test-dir",str(build),"--output-on-failure"],env=env,check=True,timeout=240)
+    result=subprocess.run(["ctest","--test-dir",str(build),"--output-on-failure"],env=env,timeout=240)
+    for logfile in build.glob("*tests.txt"):
+        print(logfile.read_text(encoding="utf-8",errors="replace"),flush=True)
+    result.check_returncode()
     subprocess.run([str(exe),"--smoke",str(repo/"tests/fixtures"),"--video-preview","--screenshot",str(build/"native-smoke.png")],env=env,check=True,timeout=150)
     if args.gui:
         env.pop("QT_QPA_PLATFORM",None)

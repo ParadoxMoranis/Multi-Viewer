@@ -44,7 +44,7 @@ if [[ ! -x "$executable" ]]; then
     printf 'CMake did not install study-workbench.app at the package root.\n' >&2
     exit 1
 fi
-lipo -verify_arch arm64 "$executable"
+lipo "$executable" -verify_arch arm64
 
 # First bundle non-Qt dylibs recursively (libmpv, FFmpeg codecs, libzip and
 # their dependency closure). Do not flatten Qt frameworks into dylib files.
@@ -106,7 +106,7 @@ with report.open('w') as stream:
         kind = subprocess.check_output(['file', '-b', str(path)], text=True)
         if 'Mach-O' not in kind:
             continue
-        subprocess.run(['lipo', '-verify_arch', 'arm64', str(path)], check=True)
+        subprocess.run(['lipo', str(path), '-verify_arch', 'arm64'], check=True)
         text = subprocess.check_output(['otool', '-L', str(path)], text=True)
         stream.write(text.replace(str(app), 'study-workbench.app'))
         if forbidden.search(str(path)) or forbidden.search(text):
