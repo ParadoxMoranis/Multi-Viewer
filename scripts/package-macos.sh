@@ -53,7 +53,20 @@ lipo "$executable" -verify_arch arm64
 dylibbundler -b -cd -ns -x "$executable" \
     -d "$app/Contents/Frameworks/" -p '@executable_path/../Frameworks/' \
     -s "$(brew --prefix)/lib" -s "$qt_dir/lib" </dev/null
-"$qt_dir/bin/macdeployqt" "$app" -always-overwrite -verbose=2 \
+"$qt_dir/bin/macdeployqt" "$app" -always-overwrite -no-plugins -verbose=2 \
+    "-libpath=$qt_dir/lib" "-libpath=$(brew --prefix)/lib"
+# Only SQLite is used. Unused vendor SQL plugins depend on unshipped proprietary
+# databases and must not be indiscriminately copied by macdeployqt.
+mkdir -p "$app/Contents/PlugIns/platforms" "$app/Contents/PlugIns/sqldrivers"
+cp "$qt_dir/plugins/platforms/libqcocoa.dylib" "$app/Contents/PlugIns/platforms/"
+cp "$qt_dir/plugins/platforms/libqoffscreen.dylib" "$app/Contents/PlugIns/platforms/"
+cp "$qt_dir/plugins/sqldrivers/libqsqlite.dylib" "$app/Contents/PlugIns/sqldrivers/"
+for group in imageformats iconengines styles; do
+    if [[ -d "$qt_dir/plugins/$group" ]]; then cp -R "$qt_dir/plugins/$group" "$app/Contents/PlugIns/"; fi
+done
+plugin_args=()
+while IFS= read -r -d '' plugin; do plugin_args+=("-executable=$plugin"); done < <(find "$app/Contents/PlugIns" -type f -name '*.dylib' -print0)
+"$qt_dir/bin/macdeployqt" "$app" -always-overwrite -no-plugins "${plugin_args[@]}" \
     "-libpath=$qt_dir/lib" "-libpath=$(brew --prefix)/lib"
 
 mkdir -p "$app/Contents/Resources/doc" "$prefix/licenses"

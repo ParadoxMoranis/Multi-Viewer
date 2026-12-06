@@ -279,10 +279,11 @@ private slots:
         const QByteArray metadata = zipEntry(path, "metadata.json");
         StateStore state(temp.filePath("state.sqlite3"));
         XMindViewer viewer(path, &state);
+        QString saveError;connect(&viewer,&DocumentViewer::statusMessage,this,[&saveError](const QString &message){saveError=message;});
         QCOMPARE(viewer.document()->sheetCount(), 2);
         const auto child = viewer.document()->addChild(viewer.document()->root(), "新节点");
         QVERIFY(child);
-        QVERIFY(viewer.save());
+        QVERIFY2(viewer.save(),qPrintable(saveError));
         QCOMPARE(bytes(path + ".bak"), original);
         QCOMPARE(zipEntry(path, "metadata.json"), metadata);
         QCOMPARE(zipEntry(path, "resources/keep.txt"), QByteArray("preserved attachment\n"));
@@ -325,7 +326,7 @@ private slots:
         QVERIFY(QFile::copy(fixture("legacy.xmind"),path));
         XMindDocument doc(path);
         doc.root()->title="修改旧版主题"; doc.markDirty();
-        QVERIFY(doc.save());
+        QString initialError;QVERIFY2(doc.save(&initialError),qPrintable(initialError));
         const QByteArray content=zipEntry(path,"content.xml");
         QVERIFY(content.contains("keep-relation")); QVERIFY(content.contains("keep-style")); QVERIFY(content.contains("保留笔记"));
         QVERIFY(XMindDocument(path).outline().contains("修改旧版主题"));
@@ -427,7 +428,7 @@ private slots:
         QTemporaryDir temp;
         const QString directory=temp.filePath(QStringLiteral("中文资料 空格"));QVERIFY(QDir().mkpath(directory));
         const QString map=directory+QStringLiteral("/思维图.xmind");QVERIFY(QFile::copy(fixture("sample.xmind"),map));
-        XMindDocument doc(map);doc.root()->title=QStringLiteral("跨平台文字");doc.markDirty();QVERIFY(doc.save());QVERIFY(XMindDocument(map).outline().contains(QStringLiteral("跨平台文字")));
+        XMindDocument doc(map);doc.root()->title=QStringLiteral("跨平台文字");doc.markDirty();QString error;QVERIFY2(doc.save(&error),qPrintable(error));QVERIFY(XMindDocument(map).outline().contains(QStringLiteral("跨平台文字")));
         const QString media=directory+QStringLiteral("/网课视频.mp4");QVERIFY(QFile::copy(fixture("sample.mp4"),media));
         StateStore state(temp.filePath("state.sqlite3"));VideoViewer viewer(media,&state);viewer.setPaused(true);QTRY_COMPARE_WITH_TIMEOUT(viewer.decodedWidth(),320,10000);QVERIFY2(viewer.lastError().isEmpty(),qPrintable(viewer.lastError()));viewer.shutdown();
     }

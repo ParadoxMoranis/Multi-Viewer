@@ -22,7 +22,7 @@
 #include <QSaveFile>
 #include <QScrollBar>
 #include <QSvgGenerator>
-#include <QTemporaryFile>
+#include <QTemporaryDir>
 #include <QTextDocument>
 #include <QTimer>
 #include <QUuid>
@@ -463,13 +463,10 @@ QByteArray XMindDocument::serialize(QString *error) const {
     const QByteArray current = input.readAll();
     if (input.error() != QFileDevice::NoError) { fail(error, input.errorString()); return {}; }
     if (digest(current) != identity_) { fail(error, QStringLiteral("XMind file changed outside the application")); return {}; }
-    QTemporaryFile temporary(QFileInfo(path_).absolutePath() + QStringLiteral("/.xmind-XXXXXX"));
-    if (!temporary.open() || temporary.write(archiveBytes_) != archiveBytes_.size() || !temporary.flush()) {
-        fail(error, temporary.errorString()); return {};
-    }
-    const QString temporaryPath = temporary.fileName();
-    temporary.setAutoRemove(false);
-    temporary.close();
+    QTemporaryDir staging(QFileInfo(path_).absolutePath()+QStringLiteral("/.xmind-XXXXXX"));
+    if(!staging.isValid()){fail(error,QStringLiteral("Cannot create XMind staging directory"));return {};}
+    const QString temporaryPath=staging.filePath(QStringLiteral("document.xmind"));
+    if(!atomicWrite(temporaryPath,archiveBytes_,error))return {};
     int zipError = 0;
     zip_t *archive = zip_open(temporaryPath.toUtf8().constData(), 0, &zipError);
     if (!archive) { fail(error, QStringLiteral("Cannot open temporary XMind ZIP (%1)").arg(zipError)); return {}; }
