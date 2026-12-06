@@ -29,4 +29,4 @@
 ## CI/CD and release
 - [x] Add native Arch Linux CI build/test/smoke/no-browser auditing with read-only build permissions.
 - [x] Add deterministic release archive/checksum, desktop metadata/icon and user-local installer; validate extracted executable.
-- [ ] Push workflow/source and publish v0.1.0 GitHub Release; record actual hosted workflow/release results.
+- [x] Push workflow/source and publish v0.1.0 GitHub Release; record actual hosted workflow/release results.

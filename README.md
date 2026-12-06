@@ -99,3 +99,5 @@ cd native-study-workbench-0.1.0-linux-x86_64
 发布包为 **Arch Linux x86_64 动态链接包**，包含原生程序、图标、桌面入口、用户安装脚本、运行依赖及构建版本清单；不捆绑 Qt/TeX/编解码器，不冒充 AppImage。其他发行版建议从源码编译。校验用 `sha256sum -c *.sha256`。对相同构建与 `SOURCE_DATE_EPOCH`，打包排序/时间戳/所有者及清单已规范化，可重复生成同一压缩包。
 
 维护者发布步骤：先更新 `CMakeLists.txt` 的版本并提交，推送对应 `vX.Y.Z` tag；工作流校验 tag 和工程版本一致，测试失败不会发布。仓库当前保持私有，Release 也仅授权用户可见。
+
+首次发布：[v0.1.0 下载](https://github.com/ParadoxMoranis/Multi-Viewer/releases/tag/v0.1.0)；[通过的完整发布流水线](https://github.com/ParadoxMoranis/Multi-Viewer/actions/runs/47634723194)。已下载云端实际附件并通过 SHA-256 校验。
