@@ -49,6 +49,33 @@ lipo "$executable" -verify_arch arm64
 dylibbundler -b -cd -ns -x "$executable" \
     -d "$app/Contents/Frameworks/" -p '@executable_path/../Frameworks/' \
     -s "$(brew --prefix)/lib" -s "$qt_dir/lib" </dev/null
+python3 - "$app" <<'PY'
+import pathlib
+import re
+import subprocess
+import sys
+
+frameworks = pathlib.Path(sys.argv[1]) / 'Contents/Frameworks'
+for binary in sorted(frameworks.glob('*.dylib')):
+    loads = subprocess.check_output(['otool', '-L', str(binary)], text=True)
+    for line in loads.splitlines()[1:]:
+        dependency = line.strip().split(' (compatibility version ', 1)[0]
+        prefix = '@executable_path/../Frameworks/'
+        if dependency.startswith(prefix):
+            name = pathlib.Path(dependency[len(prefix):]).name
+            subprocess.run(['install_name_tool', '-change', dependency, '@loader_path/' + name, str(binary)], check=True)
+    commands = subprocess.check_output(['otool', '-l', str(binary)], text=True).splitlines()
+    paths = []
+    for index, line in enumerate(commands):
+        if line.strip() == 'cmd LC_RPATH':
+            match = re.match(r'\s*path (.+) \(offset \d+\)$', commands[index + 2])
+            if not match:
+                raise SystemExit(f'Could not parse LC_RPATH in {binary}: {commands[index:index + 3]}')
+            if match.group(1).rstrip('/') == '@executable_path/../Frameworks':
+                paths.append(match.group(1))
+    for path in paths:
+        subprocess.run(['install_name_tool', '-delete_rpath', path, str(binary)], check=True)
+PY
 if [[ ! -f "$app/Contents/Frameworks/libmpv.2.dylib" ]]; then
     printf 'dylibbundler did not stage libmpv at the application Frameworks root.\n' >&2
     exit 1
