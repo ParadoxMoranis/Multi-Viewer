@@ -33,5 +33,5 @@
 
 ## Native Windows and macOS compatibility
 - [x] Implement Win32 native video embedding, macOS OpenGL libmpv render surface and Unicode tool/path compatibility; complete native platform suites and GUI smoke passed in hosted run 47643402475.
-- [ ] Add verified Windows UCRT64 and macOS Apple Silicon dependencies, complete native platform tests and runnable distributions.
+- [ ] Add verified Windows UCRT64 and macOS Apple Silicon dependencies, complete native platform tests and runnable distributions. Windows archive and macOS app packaging verification pending run 47651787268.
 - [ ] Gate v0.2.0 Release on Linux/Windows/macOS CI and publish platform assets with actual test results.
