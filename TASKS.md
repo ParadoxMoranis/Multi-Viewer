@@ -32,6 +32,6 @@
 - [x] Push workflow/source and publish v0.1.0 GitHub Release; record actual hosted workflow/release results.
 
 ## Native Windows and macOS compatibility
-- [ ] Implement Win32 native video embedding, macOS OpenGL libmpv render surface and Unicode tool/path compatibility.
+- [x] Implement Win32 native video embedding, macOS OpenGL libmpv render surface and Unicode tool/path compatibility; complete native platform suites and GUI smoke passed in hosted run 47643402475.
 - [ ] Add verified Windows UCRT64 and macOS Apple Silicon dependencies, complete native platform tests and runnable distributions.
 - [ ] Gate v0.2.0 Release on Linux/Windows/macOS CI and publish platform assets with actual test results.

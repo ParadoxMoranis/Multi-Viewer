@@ -1,103 +1,158 @@
 # 研习 · Native Study Workbench
 
-纯原生、本地优先的考研复习工作台。**C++20 + Qt Widgets**；PDFium、libmpv、Pandoc/XeLaTeX、QGraphicsScene 分别负责 PDF、视频、Markdown/公式与思维导图。没有 WebView、浏览器进程、本地 HTTP Server 或在线服务。直接打开已有复习目录，不复制或重排原文件。
+[![Native CI](https://github.com/ParadoxMoranis/Multi-Viewer/actions/workflows/native-ci.yml/badge.svg)](https://github.com/ParadoxMoranis/Multi-Viewer/actions/workflows/native-ci.yml)
 
-## 构建与运行
+把本地 PDF、网课视频、Markdown 笔记和 XMind 思维导图放进同一个原生复习工作台。直接打开已有文件夹、左右分屏；资料留在本地。
 
-已验证 Linux / Qt 6.12.1、Qt PDF 6.140.0、GCC 16、libmpv 2.6、libzip 1.11、Pandoc 3.11。
+**C++20 · Qt Widgets · 不使用 WebView**
 
-必需：CMake ≥3.25、C++20 编译器、pkg-config、Qt 6 ≥6.8 的 Widgets/Pdf/PdfWidgets/Svg/Xml/Sql/Concurrent/Test、SQLite Qt 插件、libmpv、libzip、Pandoc、XeLaTeX、Poppler 工具 `pdftoppm/pdftotext/pdffonts/pdfimages`、Noto Serif/Sans CJK SC 字体。TeX 需 `ctex`、`fontspec`、`xeCJK`、`standalone`、`amsmath/amssymb`、`xcolor`、`cancel`、`fancyvrb/fvextra`、`longtable/booktabs`、`unicode-math`、`hyperref` 等 Pandoc 默认模板依赖。测试视频生成需 ffmpeg；生成器仅使用 Python 标准库。
+[Release 下载](https://github.com/ParadoxMoranis/Multi-Viewer/releases/latest) · [安装说明](#安装) · [源码构建](#源码构建) · [CI 验收](https://github.com/ParadoxMoranis/Multi-Viewer/actions)
 
-```sh
-cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
-cmake --build build -j2
-./build/study-workbench /path/to/复习资料
+## 下载
 
-# 已提交真实 fixtures；只有想重新生成时才需要运行：
-python3 tests/generate_fixtures.py
+| 平台 | 架构 | 发布包 |
+| --- | --- | --- |
+| Windows 10/11 | x86_64 | `.zip`；待解压启动验收通过后发布 |
+| macOS 15 | Apple Silicon / arm64 | `.zip`；待解压启动验收通过后发布 |
+| Arch Linux | x86_64 | `.tar.gz`；[v0.1.0 已发布](https://github.com/ParadoxMoranis/Multi-Viewer/releases/tag/v0.1.0) |
 
-# 不修改 fixtures，不需要显示器
-ctest --test-dir build --output-on-failure
+Windows/macOS 原生编译、完整功能测试与 GUI 冒烟已通过；v0.2.0 安装包正在进行解压启动验收。下载以 Release 页面实际附件为准。Windows ARM64、Intel Mac 和其他 Linux 发行版不在当前二进制验收矩阵内。
 
-# 真正运行主窗口、打开四种格式、切标签/双栏、导出后正常退出
-QT_QPA_PLATFORM=offscreen ./build/study-workbench \
-  --smoke tests/fixtures --screenshot /tmp/study-workbench.png
+**Markdown → PDF 需要 Pandoc、XeLaTeX、Poppler 与中文字体。** Windows/macOS 提供依赖安装脚本；完整 TeX 工具链很大，不伪装成轻量便携包。首次安装依赖需要联网和数 GB 磁盘空间。日常文档操作在本地进行，应用不上传文件或启动本地 Web 服务。
+
+## 安装
+
+在 [Releases](https://github.com/ParadoxMoranis/Multi-Viewer/releases) 下载平台 ZIP / tar 包和旁边的 `.sha256` 校验文件。保留并解压整个目录。
+
+### Windows
+
+1. 安装 [MSYS2](https://www.msys2.org/)，使用 UCRT64 环境完成首次更新。
+2. 在解压目录运行 PowerShell：
+
+```powershell
+powershell -NoProfile -ExecutionPolicy Bypass -File .\setup-dependencies.ps1
 ```
 
-Linux 视频嵌入使用 `wid` 原生窗口句柄；有 DISPLAY 时应用默认选择 `xcb`，Wayland 桌面通过 XWayland 运行。显式纯 Wayland 插件不能把 Wayland 对象当 X11 窗口，视频会给出明确错误；可用 `QT_QPA_PLATFORM=xcb` 启动。无头验证使用真实 libmpv 解码加 `vo=null/ao=null`，不是假播放器；不声称无头测试证明 GPU 屏幕呈现。
+首次安装会下载 Pandoc、XeLaTeX、Poppler 与 Noto CJK 字体。之后打开 `launch.cmd`，或指定资料文件夹：
 
-## 使用
+```cmd
+launch.cmd "D:\Study\考研资料"
+```
 
-- **File → Open directory… / 打开目录**：打开已有资料文件夹。目录树藏在右侧圆角抽屉，光标靠近右边缘自动展开，离开约550ms收起；固定按钮保持展开，`Ctrl+P` 展开并搜索。双击资料总是新建标签，不替换当前内容。只显示支持的文档和视频，不显示 txt/图片/备份等辅助文件。
-- **大目录限制**：根目录算第0层，最多扫描到第5层（不进入第6层），不沿符号链接递归。每个目录直属可播放/展示文件最多200个；发现第201个时整条该目录分支拒绝载入并显示原因，不悄悄截取前200个。其他正常分支仍可浏览；可通过 File 单独打开更深或更小目录。Markdown 后台预热遵守相同限制。
-- **界面**：参考 [Moranis 博客](https://moranis.blog/) 的 hue-210 冷蓝配色、白/深蓝灰卡片、圆角、留白；完全由 Qt 控件绘制，不下载网页背景或运行网页界面。
-- **PDF**：异步分页位图、相邻页缓存 ≤48 MiB、单页/连续、比例/适宽、目录、搜索/上下一处及原生高亮；记忆页码。大 PDF 不会预先栅格化所有页。
-- **Markdown**：源码高亮、行号、标题大纲、原生实时预览；GFM 表格/任务/高亮代码、本地图片、真正 XeLaTeX 数学图像。Outline/Preview 按钮控制布局；双栏中默认隐藏标题侧栏以保留编辑宽度。后台增量 AST/公式/依赖缓存，修改图片后失效；工作区后台预热。
-- **XMind**：ZEN/2020+ ZIP JSON（直接/包装 topic）和 XMind 8 XML，多 sheet、自动矢量树、双击/F2 改文字、折叠、缩放拖动、拖到其他节点改父子关系（拒绝环）。Fit 适应实际可见画布。保存前 `.bak` 是上一次磁盘内容，原子替换原文件；保留未知 JSON/XML、ZIP 元信息、样式和附件，拒绝覆盖外部并发修改。
-- **视频**：libmpv/FFmpeg 多格式解码，MP4/MKV/FLV 已实际验证；音量/静音、−100…100亮度、0.5–3×不变调倍速、精确时间轴点击/拖动、5/10秒快进退、开头/结尾定位、全屏和重置。音量/静音/亮度/速度/断点自动记忆。解码下拉选择自动安全 `auto-safe`、自动复制 `auto-copy` 或软件 `no`，下方显示真实 hwdec/codec/分辨率。硬件不可用时透明回退软件，不伪称所有机器都使用GPU。
+非默认 MSYS2 安装位置可对安装脚本传入 `-MsysRoot D:\msys64`，并在启动时设置 `WORKBENCH_MSYS2_ROOT`。依赖详情见 [WINDOWS.txt](packaging/WINDOWS.txt)。
 
-## 导出
+包未由商业证书签名。打开前可使用随包 SHA-256 校验核对完整性。
 
-| 文档 | 格式与实现 |
-| --- | --- |
-| Markdown | XeLaTeX PDF：中文字体嵌入、数学、代码、本地图片及分页；自包含 HTML 内嵌图片/公式；原始 `.md` |
-| XMind 当前 sheet | 直接 QPainter 矢量 PDF/SVG；高清 PNG；Markdown 层级大纲 |
+### macOS
 
-HTML 只是导出文件，应用从不使用浏览器显示。数学采用安全数学命令集，原始可执行 TeX/危险命令被拒绝；不会用纯文本假装公式已排版。错误会显示状态/原生弹窗并记录日志。
+支持 Apple Silicon、macOS 15。解压后将 `study-workbench.app` 移到所需位置。使用 Markdown 前，安装 [Homebrew](https://brew.sh/) 并在解压目录运行：
 
-## 状态、资源与安全
+```sh
+bash install-dependencies.sh --runtime-only
+```
 
-- 状态：`QStandardPaths::AppConfigLocation/state.sqlite3`，通常在 `$XDG_CONFIG_HOME/Local Study Tools/NativeStudyWorkbench/`；保存工作区、各栏标签/选择、宽度、主题、PDF 页码、视频进度/音量/速度。
-- 预渲染缓存：`QStandardPaths::CacheLocation/markdown-pandoc-v5`，内容/资源哈希、最大约192 MiB/512项；渲染工作线程数2，最多4个已接纳任务。交互文档源16 MiB、单图24 MiB/3200万像素、输出64 MiB的资源保护会明确报错，不静默假渲染。
-- 日志：`QStandardPaths::AppLocalDataLocation/workbench.log`。不自动保存编辑内容；关闭脏文档询问保存/丢弃/取消。原目录只在用户保存或指定导出时写入。
-- XMind 渲染保留文件样式数据，但使用统一清晰的原生逻辑树布局，不宣称逐像素复刻所有商业 XMind 布局、附件编辑器或主题效果。
-- Qt PDF 是 standalone PDFium；发行版可能把它放在 QtWebEngine 源码包，但程序不链接/加载 WebEngineCore/WebView。`--smoke` 在 Linux 检查真实 `/proc/self/maps`。
+安装完成后打开 `.app`。应用为 ad-hoc 签名，**未使用 Developer ID 签名或 notarize**；首次启动时按 macOS“隐私与安全性”提示批准此应用。无需关闭 Gatekeeper。更多细节见 [MACOS.txt](packaging/MACOS.txt)。
+
+### Arch Linux
+
+安装 [RUNTIME.txt](packaging/RUNTIME.txt) 列出的运行库，解压后运行：
+
+```sh
+./bin/study-workbench /path/to/考研资料
+# 可选：安装到用户目录，无需 sudo
+./install-user.sh
+```
+
+视频嵌入需要 X11/XWayland。Wayland 会话如视频窗口无法嵌入，可运行 `QT_QPA_PLATFORM=xcb`。其他 Linux 发行版可自行用系统 Qt/libmpv 编译。
+
+### 校验下载
+
+```sh
+# Linux
+sha256sum -c 文件.tar.gz.sha256
+# macOS
+shasum -a 256 -c 文件.zip.sha256
+```
+
+Windows 使用 `Get-FileHash 文件.zip -Algorithm SHA256`，对照对应 `.sha256` 文件内容。
+
+## 开始使用
+
+1. **File → Open directory…** 打开已有本地复习资料夹。
+2. 光标靠近窗口右边缘，打开文件抽屉；离开约 550 ms 后自动收起。固定按钮保持展开，`Ctrl+P` 展开并搜索目录。
+3. 双击文件，在当前栏新建标签；打开双栏后即可一边看 PDF/视频，一边记 Markdown 或编辑 XMind。
+
+文件索引根目录为深度 0，扫描到深度 5，不沿符号链接递归。每个目录直接包含的可查看文档和视频最多 200 个；发现第 201 个时，整条分支会提示并拒绝载入。其他有效目录仍可浏览；更深的文件夹可以单独打开。
+
+## 功能
+
+- **PDF**：异步分页与有界位图缓存、适合宽度、缩放、单页/连续滚动、目录、全文检索/高亮、上次页码恢复。
+- **视频**：原生 libmpv/FFmpeg 解码，已验证 MP4/MKV/FLV；硬件自动/自动复制/软件解码选择，实际解码器信息、断点/音量记忆、静音、亮度、时间轴拖动、快进退、全屏、0.5–3 倍不变调播放。硬件支持依显卡与编解码格式而异，自动模式不保证总是硬件解码。
+- **Markdown**：原生源码高亮、行号、标题大纲、GFM 表格/任务列表/代码块、本地图片、原生预览、真正 XeLaTeX 数学排版。后台增量 AST/公式与资源缓存。可导出嵌入中文字体/公式/代码/图片并分页的 PDF、自包含 HTML 或源码。
+- **XMind**：支持新格式 ZIP+JSON 与旧格式 XML；多 Sheet、原生矢量树布局、文本编辑、加删/折叠节点与拖拽换父级；`.bak`、原子替换、外部变更保护。可导出 PDF/SVG/PNG 和 Markdown 大纲。
+- **工作区**：原生多标签、左右双栏、标签移栏、暗/亮主题与会话恢复。蓝色配色和圆角卡片参考 [Moranis](https://moranis.blog/)，使用本地 Qt 控件绘制。
+
+XMind 编辑尽可能保留源 ZIP 里的元数据、未知字段、样式与附件；画布采用统一逻辑树，不承诺逐像素复刻商业 XMind 的所有主题、布局和附件编辑功能。
 
 ## 快捷键
 
 | 按键 | 动作 |
 | --- | --- |
-| Ctrl+O / Ctrl+Shift+O | 打开文件 / 目录 |
-| Ctrl+S / Ctrl+W | 保存当前焦点栏文档 / 关闭标签 |
-| Ctrl+\\ | 左右分屏 |
-| Ctrl+Shift+M | 当前标签移到另一栏 |
-| Ctrl+Shift+E / Ctrl+Shift+T | 导出 / 明暗主题 |
-| Ctrl+P | 展开右侧目录并搜索 |
-| PDF Left / Right | 前/后一页 |
-| 视频 Space / K；M；Up / Down | 播放暂停；静音；音量 ±5% |
-| 视频 Left / Right；Shift+Left / Right 或 J / L | 精确 ±5秒；±10秒 |
-| 视频 Home / End | 开头 / 结尾 |
-| 视频 + / − 或 . / , | 倍速 ±0.25×，范围0.5–3× |
-| 视频 B / Shift+B；R | 亮度 ±5；重置音量/亮度/静音/速度 |
-| 视频 F / Escape | 全屏 / 退出全屏；视频面板含快捷键帮助 |
-| XMind Tab / Enter / Delete / Space | 子节点 / 同级 / 删除 / 折叠展开 |
-| XMind F2 或双击；滚轮；拖空白或中键 | 编辑；锚点缩放；平移 |
+| `Ctrl+O` / `Ctrl+Shift+O` | 打开文件 / 文件夹 |
+| `Ctrl+S` / `Ctrl+W` | 保存当前文档 / 关闭当前栏标签 |
+| `Ctrl+\\` / `Ctrl+Shift+M` | 开关双栏 / 将标签移到另一栏 |
+| `Ctrl+P` / `Ctrl+Shift+E` / `Ctrl+Shift+T` | 搜索目录 / 导出 / 切换主题 |
+| PDF `←` / `→` | 前后翻页 |
+| 视频 `Space` 或 `K` / `M` | 播放暂停 / 静音 |
+| 视频 `↑` / `↓` | 音量 ±5% |
+| 视频 `←` / `→`；`Shift+←` / `Shift+→` 或 `J` / `L` | ±5 秒 / ±10 秒 |
+| 视频 `Home` / `End`，`F` / `Esc` | 开头/结尾；全屏/退出 |
+| 视频 `+` / `−` 或 `.` / `,` | 倍速 ±0.25 倍 |
+| 视频 `B` / `Shift+B`，`R` | 亮度 ±5；重置播放设置 |
+| XMind `Tab` / `Enter` / `Delete` / `Space` | 子节点 / 同级 / 删除 / 折叠 |
+| XMind `F2` / 双击；滚轮；空白拖动/中键 | 编辑文字；缩放；平移 |
 
-## 验证证据
+## 源码构建
 
-`DEVLOG.md` 记录每个验收命令、真实失败与修复。QtTest 覆盖 SQLite 重开、原子写、真实 fixtures、PDF 异步缓存/搜索/连续/记忆、Markdown 原生公式资源/依赖缓存/长文 PDF 分页/CJK嵌入/注入拒绝、XMind JSON/XML元信息/备份/并发保护/实际键鼠拖动及矢量导出、libmpv 真实解码与断点恢复、双栏与文件树重启。最终 `ctest` 与主窗口 `--smoke` 结果见日志。屏幕合成器级抓图在本环境返回黑图，因此采用原生 QWidget 绘制截图验证文档界面，不伪称其证明视频 GPU 画面。
-
-现代播放器和目录抽屉截图可用：`QT_QPA_PLATFORM=offscreen ./build/study-workbench --smoke tests/fixtures --video-preview --screenshot /tmp/modern-player.png`。离屏视频区域为真实解码后的 null 输出黑色区域；控制与状态仍是真实 libmpv 属性。
-
-## CI/CD 与 Release
-
-GitHub Actions 工作流：[Native CI and Release](https://github.com/ParadoxMoranis/Multi-Viewer/actions/workflows/native-ci.yml)。`master/main` 推送和 PR 自动运行；`vX.Y.Z` tag 在同一套测试通过后自动发布 Release。发布 job 单独获得 `contents:write`，PR/构建 job 仅只读；checkout/upload/download actions 固定到已验证 commit。
-
-CI 在 Arch Linux 容器安装与当前原生栈匹配的依赖，运行 Release 构建、完整 QtTest/CTest、四格式主窗口冒烟及无浏览器引擎审计，上传测试日志、原生截图和安装包。容器使用滚动发行版系统包，因此不宣称不同日期的编译结果逐字节相同；发布包记录准确依赖版本。
+要求 CMake ≥3.25、C++20 编译器、Qt ≥6.8（Widgets、Pdf、PdfWidgets、Svg、Xml、Sql、Concurrent、Test、OpenGLWidgets）、libmpv 与 libzip；完整 Markdown 导出还需要 Pandoc、XeLaTeX、Poppler 与中文字体。各平台安装命令以仓库中的可执行 CI 脚本为准。
 
 ```sh
-# 本机使用已安装依赖验证，不执行 sudo
-bash scripts/ci/verify.sh build
-# 生成原生 Linux x86_64 tar.gz 和 SHA-256
-bash scripts/package-release.sh build dist
-# 解压后可直接运行或安装到用户目录
-tar -xzf native-study-workbench-0.1.0-linux-x86_64.tar.gz
-cd native-study-workbench-0.1.0-linux-x86_64
-./install-user.sh                 # 默认 ~/.local，也可传绝对前缀
+cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
+cmake --build build --parallel 2
+ctest --test-dir build --output-on-failure
 ```
 
-发布包为 **Arch Linux x86_64 动态链接包**，包含原生程序、图标、桌面入口、用户安装脚本、运行依赖及构建版本清单；不捆绑 Qt/TeX/编解码器，不冒充 AppImage。其他发行版建议从源码编译。校验用 `sha256sum -c *.sha256`。对相同构建与 `SOURCE_DATE_EPOCH`，打包排序/时间戳/所有者及清单已规范化，可重复生成同一压缩包。
+- **Linux/Arch**：依赖清单和安装命令见 `scripts/ci/install-arch-dependencies.sh`；脚本用于临时 CI 容器。本机构建无需照抄其 root 包管理操作。
+- **Windows/UCRT64**：使用 MSYS2 UCRT64，依赖脚本为 `scripts/ci/install-windows-dependencies.ps1`。
+- **macOS arm64**：运行 `scripts/ci/install-macos-dependencies.sh`，配置时指定 `-DCMAKE_PREFIX_PATH="$HOME/Qt/6.8.3/macos" -DCMAKE_OSX_ARCHITECTURES=arm64`。
 
-维护者发布步骤：先更新 `CMakeLists.txt` 的版本并提交，推送对应 `vX.Y.Z` tag；工作流校验 tag 和工程版本一致，测试失败不会发布。仓库当前保持私有，Release 也仅授权用户可见。
+主窗口四格式离屏冒烟和真实文档导出：
 
-首次发布：[v0.1.0 下载](https://github.com/ParadoxMoranis/Multi-Viewer/releases/tag/v0.1.0)；[通过的完整发布流水线](https://github.com/ParadoxMoranis/Multi-Viewer/actions/runs/47634723194)。已下载云端实际附件并通过 SHA-256 校验。
+```sh
+QT_QPA_PLATFORM=offscreen ./build/study-workbench \
+  --smoke tests/fixtures --video-preview --screenshot /tmp/study-workbench.png
+```
+
+离屏 mpv 验收使用真实 FFmpeg 解码、空音频/视频输出；它验证的是解码与控件逻辑，不是显卡的真实屏幕呈现。macOS 会额外在真实 GUI 中检查 libmpv OpenGL 帧呈现。
+
+## CI 与发布
+
+[Native CI and Release](https://github.com/ParadoxMoranis/Multi-Viewer/actions/workflows/native-ci.yml) 在 Arch Linux、Windows UCRT64 与 macOS arm64 上分别进行构建、测试及四格式 GUI/文档验收。发布工作流只在三个平台全部通过后，才对版本匹配的 `vX.Y.Z` tag 发布平台包和 SHA-256 文件。
+
+应用以原生 Qt Widgets 绘制，不链接 WebEngine/WebView、Chromium、WebKit 或 CEF；不包含 HTTP 服务，也无浏览器回退。Markdown HTML 仅作为导出文件。TeX shell escape 关闭，公式接受安全命令集。
+
+真实依赖、架构决策和数据格式详见 [RFC](docs/RFC.md)；带命令与实际验收结果的开发记录详见 [DEVLOG](DEVLOG.md)。Windows 与 macOS 包没有商业签名/notarize；TeX 字体安装与下载的限制如上。平台支持和 Release 链接只在对应 GitHub 作业真实通过后更新。
+
+## 目录结构
+
+```text
+src/                   原生 Qt 界面和 PDF/Markdown/XMind/视频模块
+scripts/ci/             多平台依赖安装、构建和验收
+scripts/package-*.sh    平台打包和动态库检查
+packaging/              平台运行说明与桌面元信息
+tests/                  原生回归测试和真实小型 fixtures
+docs/RFC.md             技术决策与原生模块接口
+TASKS.md / DEVLOG.md    任务记录与实际验收证据
+```
+
+不提交用户资料、缓存、日志、IDE 状态或本地构建产物。测试用的少量真实文档 fixtures 保存在版本库。

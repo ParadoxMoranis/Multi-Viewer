@@ -32,7 +32,7 @@ StateStore wraps every JSON value in a uniform `{value: ...}` envelope, preservi
 
 ## Licensing and portability
 
-Qt uses its available LGPL/GPL/commercial terms; PDFium and libmpv/FFmpeg/Pandoc/TeX retain their respective upstream licenses. This repository does not relicense dependencies or claim a self-contained distributable. The verified build target is this Linux desktop with X11/XWayland; installers and Windows/macOS ports are outside the requested local build.
+Qt uses its available LGPL/GPL/commercial terms; PDFium and libmpv/FFmpeg/Pandoc/TeX retain their respective upstream licenses. This repository does not relicense dependencies. The initial release targeted Arch Linux with X11/XWayland; v0.2 extends native builds and distributions to Windows x86_64 and macOS arm64 as specified below. Pandoc/TeX/Poppler/fonts remain external runtime dependencies.
 
 ## Modern native UI and bounded right drawer
 
@@ -44,6 +44,6 @@ Index root depth = 0; scan supported documents/videos in directories through dep
 
 ## Windows/macOS native compatibility
 
-v0.2 targets native Windows x86_64 (MSYS2 UCRT64 GCC/Qt/PDFium/libmpv/libzip) and macOS Apple Silicon (Homebrew Qt/mpv/libzip/Pandoc/TeX). Windows uses the documented Win32 HWND `wid` mpv path; macOS uses native QOpenGLWidget with the libmpv OpenGL render API instead of treating NSView pointers as X11 IDs. Render context freed before mpv handle. Offscreen continues real null-output decoder tests; hosted native GUI smoke separately exercises platform output and macOS GL frames.
+v0.2 targets native Windows x86_64 (MSYS2 UCRT64 GCC/Qt/PDFium/libmpv/libzip) and macOS Apple Silicon (official Qt 6.8.3 SDK with Qt PDF, Homebrew mpv/libzip/Pandoc/TeX). Windows uses the documented Win32 HWND `wid` mpv path; macOS uses native QOpenGLWidget with the libmpv OpenGL render API instead of treating NSView pointers as X11 IDs. Render context freed before mpv handle. Offscreen continues real null-output decoder tests; hosted native GUI smoke separately exercises platform output and macOS GL frames.
 
 CMake compiler options and macOS .app metadata are platform-aware. Native tools discovered on GUI launch (Finder/Explorer PATH differs from terminals); file paths passed UTF-8 to libmpv/libzip, Qt handles filesystem IO. Platform packages explicitly document external TeX/fonts dependencies rather than fake stub rendering. CI runners must actually install/build/link/test all requirements before platform support is marked verified.

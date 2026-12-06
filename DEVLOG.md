@@ -81,6 +81,7 @@
 - Latest local actual full native regression: `python scripts/ci/verify-platform.py build --gui`: CTest **2/2 passed**, QtTest **16 passed / 0 failed**, offscreen four-format smoke and platform GUI smoke passed.
 - Latest package verifier syntax check: `python -m py_compile scripts/ci/check-packaged-platform.py scripts/ci/verify-platform.py && bash -n scripts/package-macos.sh` passed.
 - The extracted Windows/macOS package smoke jobs must be rerun after changes; do not mark v0.2 release ready until all hosted jobs complete successfully and validated ZIPs are published.
+- Corrected package scripts committed as `eb149885bb6f6881065b1422e28b0d03ebdcca6b`; hosted validation run `47649417281` started. A throwaway ZIP containing the real Linux executable in the application bundle directory layout passed the extracted checker, including stdout help and all four-format export smoke (exit 0). This exercises extraction/subprocess logic, not Windows DLL or macOS Mach-O deployment.
 
 ## Preserved first release evidence
 
