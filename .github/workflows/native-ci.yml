@@ -136,6 +136,7 @@ jobs:
           path: |
             build-ci/Testing/Temporary/LastTest.log
             build-ci/*smoke.png
+            build-ci/*tests.txt
           if-no-files-found: ignore
 
   native-macos:
@@ -169,6 +170,7 @@ jobs:
           path: |
             build-ci/Testing/Temporary/LastTest.log
             build-ci/*smoke.png
+            build-ci/*tests.txt
           if-no-files-found: ignore
 
   publish-release:

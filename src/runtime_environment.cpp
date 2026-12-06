@@ -4,8 +4,10 @@
 #include <QFileInfo>
 #include <QFontDatabase>
 #include <QProcessEnvironment>
+#include <clocale>
 
 void configureRuntimeEnvironment(){
+    std::setlocale(LC_NUMERIC,"C");
     QStringList paths=qEnvironmentVariable("PATH").split(QDir::listSeparator(),Qt::SkipEmptyParts);
     QStringList candidates;
 #if defined(Q_OS_MACOS)
