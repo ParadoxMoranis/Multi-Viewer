@@ -2,15 +2,15 @@
 #include "core.h"
 #include <QMainWindow>
 
-class QFileSystemModel;
 class QLineEdit;
 class QSplitter;
 class QTabWidget;
 class QTreeView;
 class QLabel;
-class QSortFilterProxyModel;
 class QStandardItemModel;
 class QFutureWatcherBase;
+class QFileSystemWatcher;
+class QTimer;
 
 class MainWindow final : public QMainWindow {
     Q_OBJECT
@@ -45,11 +45,14 @@ private:
     StateStore state_;
     QSplitter *splitter_;
     QTreeView *tree_;
-    QFileSystemModel *model_;
-    QSortFilterProxyModel *filterModel_;
+    QStandardItemModel *model_;
     QStandardItemModel *searchModel_;
     QStringList workspaceFiles_;
     quint64 workspaceGeneration_ = 0;
+    QFileSystemWatcher *directoryWatcher_;
+    QTimer *scanTimer_;
+    bool scanning_ = false;
+    void scanWorkspace();
     void rebuildSearchResults();
     QLineEdit *filter_;
     QLabel *status_;

@@ -7,14 +7,15 @@
 #include <QCloseEvent>
 #include <QDir>
 #include <QFileDialog>
-#include <QFileSystemModel>
+#include <QFileSystemWatcher>
+#include <QTimer>
+#include <QFileIconProvider>
 #include <QLabel>
 #include <QLineEdit>
 #include <QMenuBar>
 #include <QMessageBox>
 #include <QPalette>
 #include <QPushButton>
-#include <QSortFilterProxyModel>
 #include <QSplitter>
 #include <QStatusBar>
 #include <QTabBar>
@@ -28,28 +29,28 @@
 #include <QStandardItemModel>
 #include <QDirIterator>
 #include <QFutureWatcher>
+#include <functional>
 #include <QtConcurrent/QtConcurrentRun>
 
 MainWindow::MainWindow(QWidget *parent)
     : QMainWindow(parent), splitter_(new QSplitter(Qt::Horizontal, this)),
-      tree_(new QTreeView(this)), model_(new QFileSystemModel(this)),
-      filterModel_(new QSortFilterProxyModel(this)), filter_(new QLineEdit(this)),
+      tree_(new QTreeView(this)), model_(new QStandardItemModel(this)),
+      filter_(new QLineEdit(this)),
       status_(new QLabel(this)) {
     searchModel_ = new QStandardItemModel(this);
     tree_->setObjectName("workspaceTree");
     filter_->setObjectName("workspaceSearch");
     setWindowTitle(tr("研习 · Native Study Workbench"));
     resize(1440, 900);
-    model_->setReadOnly(true);
-    model_->setFilter(QDir::AllDirs | QDir::Files | QDir::NoDotAndDotDot | QDir::Readable);
-    filterModel_->setSourceModel(model_);
-    filterModel_->setFilterKeyColumn(0);
-    filterModel_->setFilterCaseSensitivity(Qt::CaseInsensitive);
-    filterModel_->setRecursiveFilteringEnabled(true);
-    tree_->setModel(filterModel_);
+    directoryWatcher_ = new QFileSystemWatcher(this);
+    scanTimer_ = new QTimer(this);
+    scanTimer_->setSingleShot(true);
+    scanTimer_->setInterval(250);
+    connect(directoryWatcher_, &QFileSystemWatcher::directoryChanged, this, [this] { scanTimer_->start(); });
+    connect(scanTimer_, &QTimer::timeout, this, &MainWindow::scanWorkspace);
+    tree_->setModel(model_);
     tree_->setHeaderHidden(true);
     tree_->setAnimated(false);
-    for (int i = 1; i < model_->columnCount(); ++i) tree_->hideColumn(i);
     filter_->setPlaceholderText(tr("按文件名搜索 / Filter files"));
     filter_->setClearButtonEnabled(true);
     auto *folder = new QPushButton(tr("打开复习目录…"), this);
@@ -122,6 +123,8 @@ MainWindow::MainWindow(QWidget *parent)
 
 MainWindow::~MainWindow() {
     shuttingDown_ = true;
+    scanTimer_->stop();
+    ++workspaceGeneration_;
     for (auto *pane : tabs_) {
         while (pane->count()) {
             auto *viewer = qobject_cast<DocumentViewer *>(pane->widget(0));
@@ -184,23 +187,57 @@ void MainWindow::openWorkspace(const QString &directory) {
     if (!info.isDir()) { showError(tr("目录不存在: %1").arg(directory)); return; }
     workspace_ = info.canonicalFilePath();
     MarkdownViewer::prewarmWorkspace(workspace_);
-    const quint64 generation = ++workspaceGeneration_;
-    const QString root = workspace_;
+    ++workspaceGeneration_;
     workspaceFiles_.clear();
+    scanWorkspace();
+    persistSession();
+}
+
+void MainWindow::scanWorkspace() {
+    if (workspace_.isEmpty()) return;
+    if (scanning_) { scanTimer_->start(); return; }
+    scanning_ = true;
+    const quint64 generation = workspaceGeneration_;
+    const QString root = workspace_;
     auto *watcher = new QFutureWatcher<QStringList>(this);
     connect(watcher, &QFutureWatcher<QStringList>::finished, this, [this, watcher, generation] {
-        if (generation == workspaceGeneration_) { workspaceFiles_ = watcher->result(); rebuildSearchResults(); }
+        scanning_ = false;
+        if (!shuttingDown_ && generation == workspaceGeneration_) {
+            const QStringList entries = watcher->result();
+            QHash<QString, QStandardItem *> parents;
+            QStringList directories{workspace_};
+            QFileIconProvider icons;
+            model_->clear();
+            parents.insert(workspace_, model_->invisibleRootItem());
+            workspaceFiles_.clear();
+            for (const QString &path : entries) {
+                const QFileInfo info(path);
+                auto *item = new QStandardItem(icons.icon(info), info.fileName());
+                item->setEditable(false); item->setData(path, Qt::UserRole);
+                auto *parent = parents.value(info.absolutePath(), model_->invisibleRootItem());
+                parent->appendRow(item);
+                if (info.isDir()) { parents.insert(path, item); if (!info.isSymLink()) directories.append(path); }
+                else workspaceFiles_.append(path);
+            }
+            const auto previous = directoryWatcher_->directories();
+            if (!previous.isEmpty()) directoryWatcher_->removePaths(previous);
+            directoryWatcher_->addPaths(directories);
+            rebuildSearchResults();
+        } else scanTimer_->start();
         watcher->deleteLater();
     });
     watcher->setFuture(QtConcurrent::run([root] {
-        QStringList files;
-        QDirIterator iterator(root, QDir::Files | QDir::Readable | QDir::NoDotAndDotDot | QDir::NoSymLinks, QDirIterator::Subdirectories);
-        while (iterator.hasNext()) files.append(iterator.next());
-        return files;
+        QStringList entries;
+        std::function<void(const QString &)> visit = [&](const QString &directory) {
+            const auto children = QDir(directory).entryInfoList(QDir::AllEntries | QDir::NoDotAndDotDot | QDir::Readable, QDir::DirsFirst | QDir::Name);
+            for (const QFileInfo &child : children) {
+                entries.append(child.absoluteFilePath());
+                if (child.isDir() && !child.isSymLink()) visit(child.absoluteFilePath());
+            }
+        };
+        visit(root);
+        return entries;
     }));
-    model_->setRootPath(workspace_);
-    tree_->setRootIndex(filterModel_->mapFromSource(model_->index(workspace_)));
-    persistSession();
 }
 
 void MainWindow::splitWorkspace() {
@@ -261,7 +298,7 @@ void MainWindow::filterWorkspace(const QString &) { rebuildSearchResults(); }
 void MainWindow::rebuildSearchResults() {
     const QString query = filter_->text().trimmed();
     searchModel_->clear();
-    if (query.isEmpty()) { tree_->setModel(filterModel_); tree_->setRootIndex(filterModel_->mapFromSource(model_->index(workspace_))); return; }
+    if (query.isEmpty()) { tree_->setModel(model_); tree_->setRootIndex({}); return; }
     for (const QString &path : workspaceFiles_) {
         if (!QFileInfo(path).fileName().contains(query, Qt::CaseInsensitive)) continue;
         auto *item = new QStandardItem(QDir(workspace_).relativeFilePath(path));
@@ -271,7 +308,7 @@ void MainWindow::rebuildSearchResults() {
     tree_->setRootIndex({});
 }
 void MainWindow::openFromTree(const QModelIndex &index) {
-    const QString path = tree_->model() == searchModel_ ? index.data(Qt::UserRole).toString() : model_->filePath(filterModel_->mapToSource(index));
+    const QString path = index.data(Qt::UserRole).toString();
     if (QFileInfo(path).isFile()) openDocument(path);
 }
 void MainWindow::toggleTheme() { dark_ = !dark_; applyTheme(); persistSession(); }

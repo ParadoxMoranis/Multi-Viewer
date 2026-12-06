@@ -575,6 +575,9 @@ XMindViewer::XMindViewer(QString path, StateStore *state, QWidget *parent)
     view_->installEventFilter(this);
     view_->setToolTip(tr("Double-click to edit; Tab child; Enter sibling; Delete topic; Space collapse. Drag onto a topic to reparent; wheel zoom; drag background to pan."));
     rebuild();
+    auto *fit = new QPushButton(tr("Fit"), this);
+    bar->addWidget(fit);
+    connect(fit, &QPushButton::clicked, this, [this] { view_->fitInView(scene_->sceneRect(), Qt::KeepAspectRatio); fitted_ = true; });
 }
 XMindViewer::~XMindViewer() { shutdown(); scene_->clear(); items_.clear(); }
 XMindDocument *XMindViewer::document() { return &model_; }
@@ -623,14 +626,24 @@ void XMindViewer::rebuild() {
         }
     };
     place(model_.root(), 0, 0);
-    scene_->setSceneRect(scene_->itemsBoundingRect().adjusted(-100, -100, 100, 100));
-    if (!fitted_) {
+    scene_->setSceneRect(scene_->itemsBoundingRect().adjusted(-24, -24, 24, 24));
+    if (!fitted_ && isVisible() && view_->viewport()->width()>100 && view_->viewport()->height()>100) {
         view_->fitInView(scene_->sceneRect(), Qt::KeepAspectRatio);
         if (view_->transform().m11() > 1) view_->resetTransform();
         fitted_ = true;
     }
     if (selected) selectNode(selected);
     rendering_ = false;
+}
+
+void XMindViewer::showEvent(QShowEvent *event) {
+    DocumentViewer::showEvent(event);
+    if (!fitted_) QTimer::singleShot(0, this, [this] {
+        if (fitted_ || !isVisible()) return;
+        view_->fitInView(scene_->sceneRect(), Qt::KeepAspectRatio);
+        if (view_->transform().m11() > 1) view_->resetTransform();
+        fitted_ = true;
+    });
 }
 
 std::shared_ptr<XMindNode> XMindViewer::selectedNode() const {

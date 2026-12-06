@@ -392,10 +392,24 @@ MarkdownViewer::MarkdownViewer(QString path, StateStore *state, QWidget *parent)
     connect(timer_, &QTimer::timeout, this, &MarkdownViewer::renderAsync); timer_->setSingleShot(true); timer_->setInterval(350);
     connect(watcher_, &QFileSystemWatcher::fileChanged, this, &MarkdownViewer::assetsChanged);
     connect(watcher_, &QFileSystemWatcher::directoryChanged, this, &MarkdownViewer::assetsChanged);
-    auto *split = new QSplitter(this); split->addWidget(editor_); split->addWidget(preview_);
-    auto *outer = new QSplitter(this); outer->addWidget(outline_); outer->addWidget(split); outer->setStretchFactor(1, 1);
+    auto *split = new QSplitter(this);
+    split->setObjectName("markdownEditorPreviewSplit");
+    split->addWidget(editor_); split->addWidget(preview_);
+    split->setStretchFactor(0,1); split->setStretchFactor(1,1);
+    split->setSizes({450,550});
+    auto *outer = new QSplitter(this);
+    outer->addWidget(outline_); outer->addWidget(split);
+    outline_->setMaximumWidth(180);
+    outer->setStretchFactor(0,0); outer->setStretchFactor(1,1);
+    outer->setSizes({130,870});
     auto *button = new QPushButton(tr("Export…"), this); connect(button, &QPushButton::clicked, this, &MarkdownViewer::exportDialog);
-    auto *bar = new QHBoxLayout; bar->addWidget(new QLabel(this->path(), this)); bar->addStretch(); bar->addWidget(button);
+    auto *outlineToggle = new QPushButton(tr("Outline"),this); outlineToggle->setCheckable(true); outlineToggle->setChecked(false);
+    connect(outlineToggle,&QPushButton::toggled,outline_,&QWidget::setVisible);
+    outline_->hide();
+    auto *previewToggle = new QPushButton(tr("Preview"),this); previewToggle->setCheckable(true); previewToggle->setChecked(true);
+    connect(previewToggle,&QPushButton::toggled,preview_,&QWidget::setVisible);
+    auto *name = new QLabel(QFileInfo(this->path()).fileName(),this); name->setToolTip(this->path());
+    auto *bar = new QHBoxLayout; bar->addWidget(name); bar->addStretch(); bar->addWidget(outlineToggle); bar->addWidget(previewToggle); bar->addWidget(button);
     auto *layout = new QVBoxLayout(this); layout->addLayout(bar); layout->addWidget(outer);
     renderAsync();
 }

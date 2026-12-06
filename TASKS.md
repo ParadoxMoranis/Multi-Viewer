@@ -17,4 +17,4 @@
 ## Phase 3
 - [x] Markdown: XeLaTeX PDF embedded CJK/math/code/image pagination and self-contained HTML/source export tests.
 - [x] XMind: vector PDF/SVG, PNG and Markdown outline signature/dimension/content validation.
-- [ ] Global shortcuts, visible errors/logs, README, offscreen all-format integration, native screenshot, dependency audit, final commit.
+- [x] Global shortcuts, visible errors/logs, README, offscreen all-format integration, native screenshot, dependency audit, final commit.

@@ -12,6 +12,7 @@
 #include <QTabWidget>
 #include <QTemporaryDir>
 #include <QScreen>
+#include "video_viewer.h"
 #include <cstdio>
 
 namespace {
@@ -58,10 +59,29 @@ int main(int argc, char **argv) {
             window.splitWorkspace();
             window.openDocument(fixtures + "/sample.md", 1);
             window.openDocument(fixtures + "/sample.xmind", 1);
+            if (QApplication::platformName() != "offscreen") {
+                for (auto *player : window.findChildren<VideoViewer *>()) player->setPaused(true);
+                QTimer::singleShot(1000, &window, [&window] { for (auto *player : window.findChildren<VideoViewer *>()) player->seek(1.0); });
+            }
             window.show();
+            if (QApplication::platformName() != "offscreen") { window.raise(); window.activateWindow(); }
+            QTimer::singleShot(2500,&window,[&window] {
+                for(auto *pane:window.findChildren<QTabWidget *>())if(pane->count()>0)pane->setCurrentIndex(0);
+            });
             QTimer::singleShot(4000, &window, [&] {
                 bool valid = window.paneCount() == 2 && window.tabCount(0) == 2 && window.tabCount(1) == 2;
-                if (parser.isSet(screenshot)) valid = window.grab().save(parser.value(screenshot)) && valid;
+#if defined(Q_OS_LINUX)
+                QFile maps("/proc/self/maps");
+                if (maps.open(QIODevice::ReadOnly)) {
+                    const QByteArray loaded=maps.readAll();
+                    for(const QByteArray &engine : {QByteArray("libQt6WebEngine"),QByteArray("libQt6WebView"),QByteArray("libwebkit"),QByteArray("libcef")})
+                        if(loaded.contains(engine)){qCritical("Forbidden browser engine loaded: %s",engine.constData());valid=false;}
+                } else valid=false;
+#endif
+                if (parser.isSet(screenshot)) {
+                    const QPixmap capture=window.grab();
+                    valid = capture.save(parser.value(screenshot)) && valid;
+                }
                 QTemporaryDir exports;
                 for (auto *pane : window.findChildren<QTabWidget *>()) for (int i = 0; i < pane->count(); ++i) {
                     auto *viewer = qobject_cast<DocumentViewer *>(pane->widget(i));

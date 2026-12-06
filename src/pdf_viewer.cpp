@@ -68,8 +68,8 @@ PdfViewer::PdfViewer(QString path, StateStore *state, QWidget *parent)
     query_->setObjectName(QStringLiteral("pdf.search"));
     query_->setPlaceholderText(tr("Search in document"));
     auto *find = new QPushButton(tr("Find"), this);
-    auto *prevMatch = new QPushButton(tr("Previous match"), this);
-    auto *nextMatch = new QPushButton(tr("Next match"), this);
+    auto *prevMatch = new QPushButton(tr("‹ Match"), this);
+    auto *nextMatch = new QPushButton(tr("Match ›"), this);
     result_ = new QLabel(this);
     result_->setObjectName(QStringLiteral("pdf.searchResults"));
     stacked_ = new QStackedWidget(this);
@@ -94,10 +94,13 @@ PdfViewer::PdfViewer(QString path, StateStore *state, QWidget *parent)
     scroll_->setWidget(continuous_);
     stacked_->addWidget(singleScroll_);
     stacked_->addWidget(scroll_);
-    for (QWidget *widget : QList<QWidget *>{previous, pageBox_, count, next, zoomBox_, mode_, query_, find, prevMatch, nextMatch, result_})
-        bar->addWidget(widget);
+    for (QWidget *widget : QList<QWidget *>{previous, pageBox_, count, next, zoomBox_, mode_}) bar->addWidget(widget);
+    bar->addStretch();
+    auto *searchBar = new QHBoxLayout;
+    searchBar->addWidget(query_,1); searchBar->addWidget(find); searchBar->addWidget(prevMatch); searchBar->addWidget(nextMatch); searchBar->addWidget(result_);
     root->addWidget(bookmark_);
     root->addLayout(bar);
+    root->addLayout(searchBar);
     root->addWidget(stacked_);
     connect(previous, &QPushButton::clicked, this, [this] { goToPage(page_ - 1); });
     connect(next, &QPushButton::clicked, this, [this] { goToPage(page_ + 1); });

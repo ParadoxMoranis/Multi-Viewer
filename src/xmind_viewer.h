@@ -82,6 +82,7 @@ public:
     void markDirty();
 protected:
     bool eventFilter(QObject *object, QEvent *event) override;
+    void showEvent(QShowEvent *event) override;
 private slots:
     void rebuild();
     void addChild();

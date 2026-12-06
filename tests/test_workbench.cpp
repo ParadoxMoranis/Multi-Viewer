@@ -337,6 +337,8 @@ private slots:
         viewer.resize(1200,700); viewer.show();
         auto *view=viewer.findChild<QGraphicsView *>();
         QVERIFY(view);
+        QCoreApplication::processEvents();
+        QVERIFY(view->transform().m11()>.15);
         auto *scene=view->scene();
         const auto root=viewer.document()->root();
         const auto initial=root->children.size();
@@ -429,10 +431,12 @@ private slots:
             auto *search=window.findChild<QLineEdit *>("workspaceSearch");
             auto *tree=window.findChild<QTreeView *>("workspaceTree");
             QVERIFY(search && tree);
+            QTRY_VERIFY_WITH_TIMEOUT(tree->model()->rowCount(tree->rootIndex())>=7,10000);
             search->setText("sample.pdf");
             QTRY_COMPARE_WITH_TIMEOUT(tree->model()->rowCount(tree->rootIndex()),1,10000);
             QVERIFY(tree->model()->index(0,0,tree->rootIndex()).data().toString().contains("sample.pdf"));
             search->clear();
+            QTRY_VERIFY_WITH_TIMEOUT(tree->model()->rowCount(tree->rootIndex())>=7,10000);
             QVERIFY(window.close());
         }
         MainWindow restored;
