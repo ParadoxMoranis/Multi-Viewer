@@ -10,7 +10,7 @@
 
 ## Phase 2 — sequential module acceptance
 - [x] PDF: asynchronous bounded rendering, zoom/fit, single/continuous, TOC, search and restored-page tests.
-- [ ] Markdown: highlighted source/line numbers/outline, full GFM/CJK/math/images, background disk-cache and invalidation tests.
+- [x] Markdown: highlighted source/line numbers/outline, full GFM/CJK/math/images, background disk-cache and invalidation tests.
 - [ ] XMind: JSON/XML preservation, native layout/edit/add/delete/fold/reparent, backup+atomic round-trip tests.
 - [ ] Video: native libmpv embedding, actual decoded frames, pitch-correct speed, seek, volume and resume tests.
 

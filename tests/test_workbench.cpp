@@ -22,6 +22,9 @@
 #include <QSortFilterProxyModel>
 #include <QLabel>
 #include <QSignalSpy>
+#include <QTextBlock>
+#include <QTextFragment>
+#include <QTextImageFormat>
 #include <QPlainTextEdit>
 #include <QProcess>
 #include <QPushButton>
@@ -172,6 +175,17 @@ private slots:
         QVERIFY(preview);
         QVERIFY(preview->toPlainText().contains(QStringLiteral("考研")));
         QVERIFY(preview->toHtml().contains("<table"));
+        int formulaImages=0;
+        for(QTextBlock block=preview->document()->begin();block.isValid();block=block.next()) for(auto it=block.begin();!it.atEnd();++it){
+            const auto fragment=it.fragment();
+            if(!fragment.charFormat().isImageFormat())continue;
+            const QString name=fragment.charFormat().toImageFormat().name();
+            if(!name.startsWith("data:image/"))continue;
+            const QImage image=qvariant_cast<QImage>(preview->document()->resource(QTextDocument::ImageResource,QUrl(name)));
+            QVERIFY(!image.isNull());
+            if(image.width()!=640)++formulaImages;
+        }
+        QVERIFY(formulaImages>=3);
         const int before=viewer.cacheHits();
         QString error;
         connect(&viewer, &DocumentViewer::statusMessage, this, [&error](const QString &value) { error = value; });
@@ -185,6 +199,7 @@ private slots:
         ready.clear();
         editor->undo();
         QTRY_VERIFY_WITH_TIMEOUT(viewer.cacheHits()>before,30000);
+        ready.clear();
         editor->redo();
         QTRY_VERIFY_WITH_TIMEOUT(ready.count()>0,30000);
         QVERIFY(viewer.save());
@@ -193,6 +208,13 @@ private slots:
         QVERIFY(html.contains("<table"));
         QVERIFY(html.contains("data:image/"));
         QVERIFY(!html.contains("file:///tmp/"));
+        ready.clear();
+        QImage altered(temp.filePath("study-image.png"));
+        altered.fill(QColor("#b3d6ef"));
+        QVERIFY(altered.save(temp.filePath("study-image.png")));
+        QTRY_VERIFY_WITH_TIMEOUT(ready.count()>0,30000);
+        QVERIFY(viewer.exportTo(temp.filePath("changed.html")));
+        QVERIFY(bytes(temp.filePath("changed.html"))!=html);
         QVERIFY2(viewer.exportTo(temp.filePath("render.pdf")), qPrintable(error));
         QVERIFY(bytes(temp.filePath("render.pdf")).startsWith("%PDF-"));
         QPdfDocument pdf;
@@ -239,7 +261,7 @@ private slots:
         viewer.document()->markDirty();
         QVERIFY(viewer.save());
         QCOMPARE(bytes(path + ".bak"), previous);
-        for (const QString &suffix : {".svg", ".png", ".pdf", ".md"}) {
+        for (const QString &suffix : QStringList{".svg", ".png", ".pdf", ".md"}) {
             const QString output = temp.filePath("map" + suffix);
             QVERIFY(viewer.exportTo(output));
             const QByteArray exported = bytes(output);

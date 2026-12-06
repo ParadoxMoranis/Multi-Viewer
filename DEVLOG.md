@@ -32,3 +32,7 @@
 ## PDF acceptance
 
 - `QT_QPA_PLATFORM=offscreen ./build/workbench-tests pdfLoadsAndPersistsPage`: **3 passed, 0 failed**. Actual worker-rendered page cache becomes nonempty; continuous mode and fit-width render without recursion, TOC jumps to page 1, native full-text search finds page 3, raster cache stays ≤48 MiB/3 adjacent pages, previous page restores across viewer destruction. Source PDF contains real searchable CJK and populated TOC. Search highlights use native QPdfLink rectangles painted into QPixmap copies; isolated workers never touch GUI widgets.
+
+## Markdown editor/cache acceptance
+
+- `cmake --build build -j2 && QT_QPA_PLATFORM=offscreen ./build/workbench-tests markdownNativeEditorAndExport`: build clean; **3 passed, 0 failed**, 6460ms. Tests await actual background publication, inspect native QTextDocument tables and ≥3 decoded TeX formula image resources, edit/save/undo/redo, observe a disk-cache hit, modify image pixels and await dependency invalidation yielding different self-contained HTML. Original source fixtures remain unchanged. Native Pandoc JSON AST parses GFM; XeLaTeX+pdftoppm produce actual math; native QTextBrowser explicitly decodes data-image resources. Background workers bounded, stale generations cancelled; no GUI update from workers.
