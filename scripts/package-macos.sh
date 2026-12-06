@@ -81,13 +81,15 @@ def rpaths(binary):
     return result
 
 binary = app / 'Contents/MacOS/study-workbench'
-seen = set()
-for path in rpaths(binary):
-    canonical = path.rstrip('/')
-    if canonical in seen:
-        subprocess.run(['install_name_tool', '-delete_rpath', path, str(binary)], check=True)
-    else:
-        seen.add(canonical)
+original = rpaths(binary)
+framework_rpath = '@executable_path/../Frameworks/'
+matching = [path for path in original if path.rstrip('/') == framework_rpath.rstrip('/')]
+if len(matching) < 2:
+    raise SystemExit(f'Expected duplicate application Frameworks LC_RPATHs to normalize; found {original}')
+# Retain one application-relative search path so dyld can find bundled mpv;
+# do not touch Frameworks' own QtNetwork/QtDBus rpaths.
+for duplicate in matching[1:]:
+    subprocess.run(['install_name_tool', '-delete_rpath', duplicate, str(binary)], check=True)
 remaining = rpaths(binary)
 normalized = [path.rstrip('/') for path in remaining]
 if len(normalized) != len(set(normalized)):
