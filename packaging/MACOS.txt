@@ -22,11 +22,13 @@ CMAKE_PREFIX_PATH="$HOME/Qt/6.8.3/macos". On another Qt location, set
 QT_ROOT_DIR to the SDK root when packaging. Use the application Qt SDK matching
 the one used to build it.
 
-Bootstrap on Apple Silicon (from repository root)
   ./scripts/ci/install-macos-dependencies.sh
 
-The separate --runtime-only option installs the external runtime tools and
-fonts without installing build tools or Qt:
+The bootstrap downloads the universal arm64/x86_64 Qt 6.8.3 macOS SDK; Qt PDF
+is the separate official `qtpdf` extension installed with `--noarchives -m qtpdf`.
+Homebrew libraries and this release application are built for native arm64.
+The separate --runtime-only option installs external runtime tools and fonts
+without installing build tools or Qt:
   ./scripts/ci/install-macos-dependencies.sh --runtime-only
 
 Build and run the full headless tests on macOS

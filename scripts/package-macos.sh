@@ -23,7 +23,7 @@ if [[ ! -f "$build_dir/CMakeCache.txt" ]]; then
     printf 'Build directory is not a configured CMake build: %s\n' "$build_dir" >&2
     exit 1
 fi
-configured_prefix=$(awk -F= '/^CMAKE_PREFIX_PATH:UNINITIALIZED=/ {print $2; exit}' "$build_dir/CMakeCache.txt")
+configured_prefix=$(grep -E '^CMAKE_PREFIX_PATH(:[^=]+)?=' "$build_dir/CMakeCache.txt" | head -n1 | cut -d= -f2-)
 if [[ -n $configured_prefix && -d $configured_prefix ]]; then
     qt_dir=$configured_prefix
 fi

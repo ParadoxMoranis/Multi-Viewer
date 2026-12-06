@@ -26,13 +26,12 @@ brew install --cask font-noto-serif font-noto-serif-cjk-sc \
     font-noto-sans-cjk-sc font-noto-sans-mono-cjk-sc
 
 if [[ $mode == build ]]; then
-    # Qt PDF is a Qt installer extension, not a Homebrew formula. The macOS
-    # clang_64 SDK is universal (arm64 + x86_64); build only arm64 for brew libs.
-    "$installer_env/bin/python" -m aqt install-qt mac desktop 6.8.3 clang_64 \
-    "$installer_env/bin/python" -m aqt install-qt mac desktop 6.8.3 clang_64 \
-        -O "$HOME/Qt"
-    "$installer_env/bin/python" -m aqt install-qt mac desktop 6.8.3 clang_64 \
-        --noarchives -m qtpdf -O "$HOME/Qt"
+    # The Qt PDF extension is universal and separate from the base SDK.
+    installer_env="$HOME/Library/Caches/native-study-workbench/aqt-venv"
+    python3 -m venv "$installer_env"
+    "$installer_env/bin/python" -m pip install aqtinstall==3.3.0
+    "$installer_env/bin/python" -m aqt install-qt mac desktop 6.8.3 clang_64 -O "$HOME/Qt"
+    "$installer_env/bin/python" -m aqt install-qt mac desktop 6.8.3 clang_64 --noarchives -m qtpdf -O "$HOME/Qt"
 fi
 
 printf 'Dependencies installed. Configure with: CMAKE_PREFIX_PATH="$HOME/Qt/6.8.3/macos"\n'
