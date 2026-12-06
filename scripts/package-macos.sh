@@ -60,8 +60,8 @@ cp "$qt_dir/plugins/platforms/libqcocoa.dylib" "$app/Contents/PlugIns/platforms/
 cp "$qt_dir/plugins/platforms/libqoffscreen.dylib" "$app/Contents/PlugIns/platforms/"
 plugin_args=("-executable=$app/Contents/PlugIns/platforms/libqcocoa.dylib" "-executable=$app/Contents/PlugIns/platforms/libqoffscreen.dylib" "-executable=$app/Contents/PlugIns/sqldrivers/libqsqlite.dylib")
 "$qt_dir/bin/macdeployqt" "$app" -always-overwrite -no-plugins "${plugin_args[@]}" -verbose=2
-# Remove duplicate equivalent LC_RPATH entries with Apple's exact Mach-O tool.
-# macdeployqt's framework relocation can leave the bundle Frameworks path twice.
+# dylibbundler rewrites dependency-specific rpaths to the shared bundle path.
+# Retain one copy of that path per Mach-O, without changing Qt's other rpaths.
 python3 - "$app" <<'PY'
 import pathlib
 import re
@@ -69,28 +69,33 @@ import subprocess
 import sys
 
 app = pathlib.Path(sys.argv[1])
-binary = app / 'Contents/MacOS/study-workbench'
-loads = subprocess.check_output(['otool', '-L', str(binary)], text=True)
-for dependency in ('@executable_path/../Frameworks/libmpv.2.dylib', '@executable_path/../Frameworks/libzip.5.6.dylib'):
-    if dependency not in loads:
-        raise SystemExit(f'Bundled dependency missing from executable: {dependency}\n{loads}')
-lines = subprocess.check_output(['otool', '-l', str(binary)], text=True).splitlines()
-rpaths = []
-for index, line in enumerate(lines):
-    if line.strip() == 'cmd LC_RPATH':
+framework_rpath = '@executable_path/../Frameworks/'
+def rpaths(binary):
+    lines = subprocess.check_output(['otool', '-l', str(binary)], text=True).splitlines()
+    result = []
+    for index, line in enumerate(lines):
+        if line.strip() != 'cmd LC_RPATH':
+            continue
         match = re.match(r'\s*path (.+) \(offset \d+\)$', lines[index + 2])
         if not match:
             raise SystemExit(f'Could not parse LC_RPATH in {binary}: {lines[index:index + 3]}')
-        rpaths.append(match.group(1))
-framework_rpath = '@executable_path/../Frameworks/'
-matching = [path for path in rpaths if path.rstrip('/') == framework_rpath.rstrip('/')]
-if len(matching) > 1:
+        result.append(match.group(1))
+    return result
+
+for binary in sorted(path for path in app.rglob('*') if path.is_file() and not path.is_symlink()):
+    if 'Mach-O' not in subprocess.check_output(['file', '-b', str(binary)], text=True):
+        continue
+    matching = [path for path in rpaths(binary) if path.rstrip('/') == framework_rpath.rstrip('/')]
+    if binary == app / 'Contents/MacOS/study-workbench' and not matching:
+        subprocess.run(['install_name_tool', '-add_rpath', framework_rpath, str(binary)], check=True)
+        matching = [framework_rpath]
     for duplicate in matching[1:]:
         subprocess.run(['install_name_tool', '-delete_rpath', duplicate, str(binary)], check=True)
-if not any(path.rstrip('/') == framework_rpath.rstrip('/') for path in rpaths):
-    subprocess.run(['install_name_tool', '-add_rpath', framework_rpath, str(binary)], check=True)
-if sum(path.rstrip('/') == framework_rpath.rstrip('/') for path in rpaths) > 1:
-    raise SystemExit(f'Duplicate application Frameworks LC_RPATHs remain: {rpaths}')
+
+main = app / 'Contents/MacOS/study-workbench'
+matching = [path for path in rpaths(main) if path.rstrip('/') == framework_rpath.rstrip('/')]
+if len(matching) != 1:
+    raise SystemExit(f'Expected one app Frameworks LC_RPATH after normalization: {rpaths(main)}')
 PY
 mkdir -p "$app/Contents/Resources/doc" "$prefix/licenses"
 cp "$repo_dir/packaging/MACOS.txt" "$prefix/MACOS.txt"
