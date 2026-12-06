@@ -69,32 +69,28 @@ import subprocess
 import sys
 
 app = pathlib.Path(sys.argv[1])
-def rpaths(binary):
-    lines = subprocess.check_output(['otool', '-l', str(binary)], text=True).splitlines()
-    result = []
-    for index, line in enumerate(lines):
-        if line.strip() == 'cmd LC_RPATH':
-            match = re.match(r'\s*path (.+) \(offset \d+\)$', lines[index + 2])
-            if not match:
-                raise SystemExit(f'Could not parse LC_RPATH in {binary}: {lines[index:index + 3]}')
-            result.append(match.group(1))
-    return result
-
 binary = app / 'Contents/MacOS/study-workbench'
-original = rpaths(binary)
+loads = subprocess.check_output(['otool', '-L', str(binary)], text=True)
+for dependency in ('@executable_path/../Frameworks/libmpv.2.dylib', '@executable_path/../Frameworks/libzip.5.6.dylib'):
+    if dependency not in loads:
+        raise SystemExit(f'Bundled dependency missing from executable: {dependency}\n{loads}')
+lines = subprocess.check_output(['otool', '-l', str(binary)], text=True).splitlines()
+rpaths = []
+for index, line in enumerate(lines):
+    if line.strip() == 'cmd LC_RPATH':
+        match = re.match(r'\s*path (.+) \(offset \d+\)$', lines[index + 2])
+        if not match:
+            raise SystemExit(f'Could not parse LC_RPATH in {binary}: {lines[index:index + 3]}')
+        rpaths.append(match.group(1))
 framework_rpath = '@executable_path/../Frameworks/'
-matching = [path for path in original if path.rstrip('/') == framework_rpath.rstrip('/')]
-if len(matching) < 2:
-    raise SystemExit(f'Expected duplicate application Frameworks LC_RPATHs to normalize; found {original}')
-# Retain one application-relative search path so dyld can find bundled mpv;
-# do not touch Frameworks' own QtNetwork/QtDBus rpaths.
-for duplicate in matching[1:]:
-    subprocess.run(['install_name_tool', '-delete_rpath', duplicate, str(binary)], check=True)
-remaining = rpaths(binary)
-normalized = [path.rstrip('/') for path in remaining]
-if len(normalized) != len(set(normalized)):
-    raise SystemExit(f'Duplicate LC_RPATH remains in main executable: {remaining}')
-PY
+matching = [path for path in rpaths if path.rstrip('/') == framework_rpath.rstrip('/')]
+if len(matching) > 1:
+    for duplicate in matching[1:]:
+        subprocess.run(['install_name_tool', '-delete_rpath', duplicate, str(binary)], check=True)
+if not any(path.rstrip('/') == framework_rpath.rstrip('/') for path in rpaths):
+    subprocess.run(['install_name_tool', '-add_rpath', framework_rpath, str(binary)], check=True)
+if sum(path.rstrip('/') == framework_rpath.rstrip('/') for path in rpaths) > 1:
+    raise SystemExit(f'Duplicate application Frameworks LC_RPATHs remain: {rpaths}')
 
 mkdir -p "$app/Contents/Resources/doc" "$prefix/licenses"
 cp "$repo_dir/packaging/MACOS.txt" "$prefix/MACOS.txt"
